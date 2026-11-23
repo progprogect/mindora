@@ -105,14 +105,13 @@ export const HOME_SECTIONS_COPY = {
     moneyBack: {
       zeroRisk: 'Zero Risk',
       title: MONEY_BACK_TITLE_EN,
-      bodyPrefix: "Try MindoraAcademy.com completely risk-free. If you don't feel the difference in your first ",
-      bodyMid: `${MONEY_BACK_DAYS} days — for`,
-      bodySuffix:
-        " any reason at all — we'll give you a full refund. No forms, no friction, no questions asked.",
+      bodyPrefix: 'All refund conditions are described in our Refund Policy.',
+      bodyMid: '',
+      bodySuffix: '',
       footerPrefix:
         "We back our platform because we've seen what it does for people. Your success is our only goal. ",
       guaranteeLink: 'Read the full guarantee →',
-      points: ['Full refund', 'No questions asked', 'Any reason, any time'] as const,
+      points: ['Full refund', 'No questions asked'] as const,
     },
   },
   ru: {
@@ -219,14 +218,13 @@ export const HOME_SECTIONS_COPY = {
     moneyBack: {
       zeroRisk: 'Без риска',
       title: `Гарантия возврата за ${MONEY_BACK_DAYS} дней`,
-      bodyPrefix: 'Попробуйте MindoraAcademy.com без риска. Если за первые ',
-      bodyMid: `${MONEY_BACK_DAYS} дней`,
-      bodySuffix:
-        ' вы не почувствуете разницу — по любой причине — вернём деньги полностью. Без форм, без лишних шагов, без вопросов.',
+      bodyPrefix: 'Все условия возврата описаны в Политике возврата.',
+      bodyMid: '',
+      bodySuffix: '',
       footerPrefix:
         'Мы уверены в платформе, потому что видели, как она меняет жизни людей. Ваш успех — наша единственная цель. ',
       guaranteeLink: 'Полные условия гарантии →',
-      points: ['Полный возврат', 'Без лишних вопросов', 'По любой причине, в любой момент'] as const,
+      points: ['Полный возврат', 'Без лишних вопросов'] as const,
     },
   },
 } as const

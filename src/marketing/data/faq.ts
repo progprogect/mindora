@@ -93,7 +93,7 @@ const FAQ_CATEGORIES_EN: FaqCategory[] = [
       {
         id: 'why-charged',
         question: "Why was I charged?",
-        answer: `If you see a charge from MindoraAcademy, it's likely because your 3-day $1 trial ended and your first full charge was taken on day 4 when your subscription began. Check your email for a receipt with the exact amount and date. If you believe the charge is incorrect, you're covered by our ${MONEY_BACK_CHIP_EN} — just email us and we'll sort it out immediately.`,
+        answer: `If you see a charge from MindoraAcademy, it's likely because your 3-day $1 trial ended and your first full charge was taken on day 4 when your subscription began. Check your email for a receipt with the exact amount and date. If you believe the charge is incorrect, just email us and we'll sort it out. All refund conditions are described in our Refund Policy (mindoraacademy.com/refund-policy).`,
         categoryId: 'subscription-billing',
         categoryTitle: "Subscription & Billing",
       },
@@ -108,7 +108,7 @@ const FAQ_CATEGORIES_EN: FaqCategory[] = [
       {
         id: 'refund-policy',
         question: "What is your refund policy?",
-        answer: `We offer a ${MONEY_BACK_CHIP_EN} on all plans — no questions asked. This matches the ${MONEY_BACK_DAYS}-day statutory cooling-off period required by UK/EU law. If you're not satisfied within ${MONEY_BACK_DAYS} days of your first charge, we'll refund you in full. No lengthy forms, no interrogation, no hard feelings. We believe our platform should earn your money, not trap it.`,
+        answer: 'All refund conditions are described in our Refund Policy: mindoraacademy.com/refund-policy',
         categoryId: 'refunds-guarantee',
         categoryTitle: "Refunds & Guarantee",
       },
@@ -122,7 +122,7 @@ const FAQ_CATEGORIES_EN: FaqCategory[] = [
       {
         id: 'guarantee-coverage',
         question: `What does the ${MONEY_BACK_CHIP_EN} cover?`,
-        answer: `The guarantee covers your first subscription on any plan. The ${MONEY_BACK_DAYS}-day window starts from your first full charge (day 4, after the $1 trial). It applies once per customer. It does not apply to repeat subscriptions (if you cancel, claim a refund, then resubscribe). After ${MONEY_BACK_DAYS} days, we don't offer refunds as standard — but we're always reasonable and will consider exceptional circumstances.`,
+        answer: 'All refund conditions are described in our Refund Policy: mindoraacademy.com/refund-policy',
         categoryId: 'refunds-guarantee',
         categoryTitle: "Refunds & Guarantee",
       },
@@ -413,11 +413,11 @@ const FAQ_ARTICLE_RU: Record<string, { question: string; answer: string }> = {
   },
   'why-charged': {
     question: 'Почему с меня списали деньги?',
-    answer: `Если вы видите списание от MindoraAcademy, скорее всего закончился 3-дневный пробный период за $1 и на 4-й день прошла первая полная оплата подписки. Проверьте email — там должен быть чек с суммой и датой. Если списание кажется ошибочным, действует наша ${MONEY_BACK_CHIP_RU} — напишите нам, и мы быстро разберёмся.`,
+    answer: `Если вы видите списание от MindoraAcademy, скорее всего закончился 3-дневный пробный период за $1 и на 4-й день прошла первая полная оплата подписки. Проверьте email — там должен быть чек с суммой и датой. Если списание кажется ошибочным — напишите нам, и мы быстро разберёмся. Все условия возврата описаны в Политике возврата (mindoraacademy.com/refund-policy).`,
   },
   'refund-policy': {
     question: 'Какова политика возврата?',
-    answer: `На все планы действует ${MONEY_BACK_CHIP_RU} — без лишних вопросов. Это соответствует ${MONEY_BACK_DAYS}-дневному законному периоду отказа для UK/EU. Если в течение ${MONEY_BACK_DAYS} дней после первого списания вы недовольны — вернём деньги полностью. Без длинных форм и допросов. Платформа должна заслуживать оплату, а не удерживать её.`,
+    answer: 'Все условия возврата описаны в Политике возврата: mindoraacademy.com/refund-policy',
   },
   'request-refund': {
     question: 'Как запросить возврат?',
@@ -426,7 +426,7 @@ const FAQ_ARTICLE_RU: Record<string, { question: string; answer: string }> = {
   },
   'guarantee-coverage': {
     question: `Что покрывает ${MONEY_BACK_CHIP_RU}?`,
-    answer: `Гарантия распространяется на первую подписку по любому плану. ${MONEY_BACK_DAYS} дней отсчитываются с первого полного списания (день 4, после пробного периода за $1). Действует один раз на клиента. Не применяется к повторным подпискам (отмена, возврат и повторная подписка). После ${MONEY_BACK_DAYS} дней стандартных возвратов нет — но в исключительных случаях мы всегда готовы обсудить ситуацию.`,
+    answer: 'Все условия возврата описаны в Политике возврата: mindoraacademy.com/refund-policy',
   },
   'how-courses-work': {
     question: 'Как устроены курсы?',
