@@ -1,10 +1,13 @@
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import type Stripe from 'stripe'
 import { db } from '../db/index.js'
-import { profiles, subscriptions, users } from '../db/schema.js'
+import { profiles, subscriptionEvents, subscriptions, users } from '../db/schema.js'
 import { loadEnv } from '../env.js'
-import { sendCancellationEmail } from './mail.js'
+import { sendCancellationEmail, sendSubscriptionNoticeEmail } from './mail.js'
 import { getStripe } from './stripe.js'
+
+/** `available`: show the $19.99 offer on cancel; `used`: already accepted; `unavailable`: not for this subscription. */
+export type RetentionOfferState = 'available' | 'used' | 'unavailable'
 
 export type SubscriptionDto = {
   status: string
@@ -12,6 +15,13 @@ export type SubscriptionDto = {
   cancelAtPeriodEnd: boolean
   cancellable: boolean
   isYearly: boolean
+  /** `trial` (trialing), `active`, or `other`. The cancel flow texts and analytics depend on it. */
+  state: 'trial' | 'active' | 'other'
+  /** End of the free period (unix seconds), while trialing. */
+  trialEnd: number | null
+  /** Recurring amount of the subscription in cents (what the next charge will be), when known. */
+  priceCents: number | null
+  retentionOffer: RetentionOfferState
 }
 
 export class BillingError extends Error {
@@ -30,6 +40,9 @@ const PAST_DUE = new Set(['past_due', 'unpaid', 'incomplete'])
 const LIVE_SUB = new Set(['trialing', 'active'])
 const BLOCKING_SUB_STATUSES = new Set(['active', 'trialing', 'past_due'])
 const ANNUAL_OTO_CENTS = 5999
+/** Monthly PRO prices that get the cancel offer: the regular $49.99 and the $69 of the `sub_out_new` funnel. */
+const OFFER_ELIGIBLE_MONTHLY_CENTS = new Set([4999, 6900])
+const RETENTION_MONTHLY_CENTS = 1999
 
 function stripeConfigured() {
   return Boolean(loadEnv().STRIPE_SECRET_KEY)
@@ -45,6 +58,50 @@ function periodEndUnix(sub: Stripe.Subscription): number | null {
   if (typeof itemEnd === 'number') return itemEnd
   if (typeof sub.trial_end === 'number') return sub.trial_end
   return null
+}
+
+function stateOf(status: string): 'trial' | 'active' | 'other' {
+  return status === 'trialing' ? 'trial' : status === 'active' ? 'active' : 'other'
+}
+
+function recurringCents(stripeSub: Stripe.Subscription): number | null {
+  const amount = stripeSub.items?.data?.[0]?.price?.unit_amount
+  return typeof amount === 'number' ? amount : null
+}
+
+function hasDiscount(stripeSub: Stripe.Subscription): boolean {
+  const raw = stripeSub as Stripe.Subscription & { discount?: unknown; discounts?: unknown[] }
+  return Boolean(raw.discount) || (Array.isArray(raw.discounts) && raw.discounts.length > 0)
+}
+
+function retentionPriceId(): string {
+  return loadEnv().STRIPE_MONTHLY_1999_PRICE_ID.trim()
+}
+
+/**
+ * The $19.99 offer is for a live (trialing / active) subscription that is not already cancelling, on exactly the
+ * monthly price ($49.99 or $69), with a single line and no coupon, and that never accepted the offer. Everything else
+ * (annual, $29.99 downsell, past due, already $19.99) cancels directly.
+ */
+export function retentionOfferState(stripeSub: Stripe.Subscription, usedAt: Date | null | undefined): RetentionOfferState {
+  if (usedAt) return 'used'
+  const priceId = retentionPriceId()
+  if (!priceId) return 'unavailable'
+  const items = stripeSub.items?.data ?? []
+  if (items.length !== 1) return 'unavailable'
+  const item = items[0]
+  if (item.price?.id === priceId) return 'used'
+  if (
+    !LIVE_SUB.has(stripeSub.status) ||
+    stripeSub.cancel_at_period_end ||
+    hasDiscount(stripeSub) ||
+    !OFFER_ELIGIBLE_MONTHLY_CENTS.has(item.price?.unit_amount ?? -1) ||
+    item.price?.recurring?.interval !== 'month' ||
+    item.price?.recurring?.interval_count !== 1
+  ) {
+    return 'unavailable'
+  }
+  return 'available'
 }
 
 async function upsertLocal(userId: string, stripeSub: Stripe.Subscription): Promise<SubscriptionDto> {
@@ -73,6 +130,10 @@ async function upsertLocal(userId: string, stripeSub: Stripe.Subscription): Prom
     cancelAtPeriodEnd,
     cancellable: true,
     isYearly: stripeSubscriptionIsYearly(stripeSub),
+    state: stateOf(stripeSub.status),
+    trialEnd: typeof stripeSub.trial_end === 'number' ? stripeSub.trial_end : null,
+    priceCents: recurringCents(stripeSub),
+    retentionOffer: retentionOfferState(stripeSub, existing?.retentionOfferUsedAt),
   }
 }
 
@@ -93,6 +154,10 @@ function dtoFromLocal(local: typeof subscriptions.$inferSelect): SubscriptionDto
     cancelAtPeriodEnd: local.cancelAtPeriodEnd,
     cancellable: stripeConfigured() && Boolean(local.stripeSubscriptionId),
     isYearly: false,
+    state: stateOf(local.status),
+    trialEnd: null,
+    priceCents: null,
+    retentionOffer: local.retentionOfferUsedAt ? 'used' : 'unavailable',
   }
 }
 
@@ -204,12 +269,15 @@ export async function cancelOwnSubscription(userId: string, email: string) {
   const stripe = getStripe()
   const status = mine?.status ?? local.status
   const immediate = PAST_DUE.has(status) || status === 'canceled'
+  // Already scheduled to end: a repeated click or a refresh must not cancel or mail a second time.
+  if (!immediate && mine?.cancelAtPeriodEnd) return { immediate: false }
 
   try {
     const updated = immediate
       ? await stripe.subscriptions.cancel(local.stripeSubscriptionId)
       : await stripe.subscriptions.update(local.stripeSubscriptionId, { cancel_at_period_end: true })
     const dto = await upsertLocal(userId, updated)
+    await recordEvent(userId, local.stripeSubscriptionId, 'cancel_confirmed', mine?.state ?? stateOf(status), mine?.priceCents ?? null)
     try {
       await notifyScheduledCancellation(userId, email, accessUntilFromUnix(dto.currentPeriodEnd))
     } catch (error) {
@@ -219,6 +287,193 @@ export async function cancelOwnSubscription(userId: string, email: string) {
   } catch (error) {
     throw toBillingError(error, 'Stripe could not cancel this subscription.', 'subscription_cancel_failed')
   }
+}
+
+type CancelFlowEvent =
+  | 'cancel_flow_opened'
+  | 'cancel_step1_stay'
+  | 'retention_offer_shown'
+  | 'retention_offer_accepted'
+  | 'cancel_confirmed'
+  | 'subscription_resumed'
+
+/** Events the browser may report itself; the rest are written by the server when the action really happens. */
+export const CLIENT_CANCEL_EVENTS = new Set<CancelFlowEvent>(['cancel_flow_opened', 'cancel_step1_stay', 'retention_offer_shown'])
+
+async function recordEvent(
+  userId: string,
+  subscriptionId: string | null,
+  event: CancelFlowEvent,
+  state: string | null,
+  priceBefore: number | null,
+): Promise<void> {
+  try {
+    await db.insert(subscriptionEvents).values({ userId, subscriptionId, event, state, priceBefore })
+  } catch (error) {
+    console.error('[subscription-event]', event, error)
+  }
+}
+
+/** A client-reported cancel-flow event. State and price come from the subscription, never from the request body. */
+export async function recordClientCancelEvent(userId: string, email: string, event: CancelFlowEvent): Promise<void> {
+  if (!CLIENT_CANCEL_EVENTS.has(event)) {
+    throw new BillingError('Unknown event.', 400, 'unknown_event')
+  }
+  const mine = await getMine(userId, email)
+  const local = await loadLocalSubscription(userId)
+  await recordEvent(userId, local?.stripeSubscriptionId ?? null, event, mine?.state ?? null, mine?.priceCents ?? null)
+}
+
+async function mailLocale(userId: string): Promise<'ru' | 'en'> {
+  const [profile] = await db.select({ locale: profiles.locale }).from(profiles).where(eq(profiles.userId, userId)).limit(1)
+  return profile?.locale === 'ru' ? 'ru' : 'en'
+}
+
+/**
+ * "Stay for $19.99": the subscription moves to the $19.99 price with no proration (a trial keeps its end date, a paid
+ * period is not recalculated). The current state is re-read from Stripe first, so a double click, a stale page or a
+ * second device never changes the price twice; the offer can be accepted once.
+ */
+export async function acceptRetentionOffer(userId: string, email: string) {
+  if (!stripeConfigured()) {
+    throw new BillingError('Billing is not configured on this environment.', 503, 'billing_not_configured')
+  }
+  const priceId = retentionPriceId()
+  if (!priceId) {
+    throw new BillingError('The retention price is not configured.', 503, 'retention_price_not_configured')
+  }
+  const local = await loadLocalSubscription(userId)
+  if (!local?.stripeSubscriptionId) {
+    throw new BillingError('No Stripe subscription is linked to this account.', 409, 'no_stripe_subscription')
+  }
+  const stripe = getStripe()
+  let remote: Stripe.Subscription
+  try {
+    remote = await stripe.subscriptions.retrieve(local.stripeSubscriptionId)
+  } catch (error) {
+    throw toBillingError(error, 'Could not read the subscription.', 'subscription_unavailable')
+  }
+
+  const item = remote.items?.data?.[0]
+  // Already on the offer price, or another request claimed it a moment ago: nothing to do (double click, second device).
+  const alreadyOnOffer = item?.price?.id === priceId || Boolean(local.retentionOfferUsedAt)
+  if (alreadyOnOffer) {
+    if (!local.retentionOfferUsedAt) {
+      await db.update(subscriptions).set({ retentionOfferUsedAt: new Date() }).where(eq(subscriptions.id, local.id))
+    }
+    const dto = await upsertLocal(userId, remote)
+    return { alreadyApplied: true, subscription: dto }
+  }
+  if (retentionOfferState(remote, local.retentionOfferUsedAt) !== 'available' || !item?.id) {
+    throw new BillingError('This offer is not available for your subscription.', 409, 'retention_offer_unavailable')
+  }
+
+  let price: Stripe.Price
+  try {
+    price = await stripe.prices.retrieve(priceId)
+  } catch (error) {
+    console.error('[retention] price lookup failed', error)
+    throw new BillingError('The retention price is not configured.', 503, 'retention_price_not_configured')
+  }
+  if (
+    !price.active ||
+    price.currency !== 'usd' ||
+    price.unit_amount !== RETENTION_MONTHLY_CENTS ||
+    price.recurring?.interval !== 'month' ||
+    price.recurring.interval_count !== 1
+  ) {
+    throw new BillingError(
+      `STRIPE_MONTHLY_1999_PRICE_ID must be an active $19.99 monthly USD price (got ${price.unit_amount} ${price.currency}).`,
+      503,
+      'retention_price_not_configured',
+    )
+  }
+
+  // Claim the offer atomically first: of two simultaneous requests only one goes on to Stripe, records the event
+  // and sends the mail; the other one answers "already applied".
+  const claimed = await db
+    .update(subscriptions)
+    .set({ retentionOfferUsedAt: new Date() })
+    .where(and(eq(subscriptions.id, local.id), isNull(subscriptions.retentionOfferUsedAt)))
+    .returning({ id: subscriptions.id })
+  if (!claimed[0]) {
+    return { alreadyApplied: true, subscription: await upsertLocal(userId, remote) }
+  }
+
+  const before = { state: stateOf(remote.status), priceCents: recurringCents(remote) }
+  let updated: Stripe.Subscription
+  try {
+    updated = await stripe.subscriptions.update(
+      remote.id,
+      { items: [{ id: item.id, price: priceId }], proration_behavior: 'none' },
+      { idempotencyKey: `retention_${remote.id}` },
+    )
+  } catch (error) {
+    // Stripe refused: give the offer back so the person can try again.
+    await db.update(subscriptions).set({ retentionOfferUsedAt: null }).where(eq(subscriptions.id, local.id))
+    throw toBillingError(error, 'Stripe could not apply the offer.', 'retention_accept_failed')
+  }
+
+  const dto = await upsertLocal(userId, updated)
+  await recordEvent(userId, remote.id, 'retention_offer_accepted', before.state, before.priceCents)
+  try {
+    await sendSubscriptionNoticeEmail({
+      to: email.trim().toLowerCase(),
+      locale: await mailLocale(userId),
+      kind: 'retention',
+      priceCents: RETENTION_MONTHLY_CENTS,
+      nextChargeAt: dto.currentPeriodEnd ? new Date(dto.currentPeriodEnd * 1000) : null,
+    })
+  } catch (error) {
+    console.error('[subscription-mail]', error)
+  }
+  return { alreadyApplied: false, subscription: dto }
+}
+
+/** Lifts a scheduled cancellation. Repeated calls on a subscription that is not cancelling change nothing. */
+export async function resumeOwnSubscription(userId: string, email: string) {
+  if (!stripeConfigured()) {
+    throw new BillingError('Billing is not configured on this environment.', 503, 'billing_not_configured')
+  }
+  const local = await loadLocalSubscription(userId)
+  if (!local?.stripeSubscriptionId) {
+    throw new BillingError('No Stripe subscription is linked to this account.', 409, 'no_stripe_subscription')
+  }
+  const stripe = getStripe()
+  let remote: Stripe.Subscription
+  try {
+    remote = await stripe.subscriptions.retrieve(local.stripeSubscriptionId)
+  } catch (error) {
+    throw toBillingError(error, 'Could not read the subscription.', 'subscription_unavailable')
+  }
+  if (!LIVE_SUB.has(remote.status)) {
+    throw new BillingError('This subscription has ended and cannot be resumed.', 409, 'subscription_not_resumable')
+  }
+  if (!remote.cancel_at_period_end) {
+    return { resumed: false, subscription: await upsertLocal(userId, remote) }
+  }
+
+  let updated: Stripe.Subscription
+  try {
+    updated = await stripe.subscriptions.update(remote.id, { cancel_at_period_end: false })
+  } catch (error) {
+    throw toBillingError(error, 'Stripe could not resume this subscription.', 'subscription_resume_failed')
+  }
+  const dto = await upsertLocal(userId, updated)
+  // A later cancellation must send its confirmation again.
+  await db.update(subscriptions).set({ cancelEmailSentAt: null }).where(eq(subscriptions.id, local.id))
+  await recordEvent(userId, remote.id, 'subscription_resumed', stateOf(remote.status), recurringCents(remote))
+  try {
+    await sendSubscriptionNoticeEmail({
+      to: email.trim().toLowerCase(),
+      locale: await mailLocale(userId),
+      kind: 'resumed',
+      nextChargeAt: dto.currentPeriodEnd ? new Date(dto.currentPeriodEnd * 1000) : null,
+    })
+  } catch (error) {
+    console.error('[subscription-mail]', error)
+  }
+  return { resumed: true, subscription: dto }
 }
 
 function accessUntilFromUnix(unix: number | null): Date {

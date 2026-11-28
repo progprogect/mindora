@@ -799,3 +799,112 @@ function trialWelcomeText({
     `© ${year} ${BRAND} · ${BRAND_HOST}`,
   ].join('\n')
 }
+
+export type SubscriptionNoticeEmail = {
+  to: string
+  locale?: MailLocale
+  /** `retention`: stayed for $19.99/month. `resumed`: cancellation lifted. */
+  kind: 'retention' | 'resumed'
+  /** New monthly price in cents (`retention`). */
+  priceCents?: number
+  /** Next charge date (or the end of the free period). */
+  nextChargeAt?: Date | null
+}
+
+function subscriptionNoticeCopy(input: SubscriptionNoticeEmail, locale: MailLocale) {
+  const price = formatUsd(input.priceCents ?? 1999)
+  const next = input.nextChargeAt ? formatLongDate(input.nextChargeAt, locale) : null
+  if (input.kind === 'retention') {
+    return locale === 'ru'
+      ? {
+          subject: `${BRAND} — Вы остаётесь за ${price} в месяц`,
+          title: 'Отлично, вы остаётесь!',
+          lines: [
+            `Теперь ваша подписка ${BRAND} стоит ${price} в месяц, и эта цена сохраняется на все следующие месяцы, пока подписка активна.`,
+            next
+              ? `Следующее списание ${next} будет ${price}. Уже оплаченный период не меняется.`
+              : `Следующие списания будут по ${price}. Уже оплаченный период не меняется.`,
+          ],
+          cta: 'Продолжить обучение',
+        }
+      : {
+          subject: `${BRAND} — You're staying for ${price} a month`,
+          title: "Great, you're staying!",
+          lines: [
+            `Your ${BRAND} subscription is now ${price} a month, and that price stays for every following month while the subscription is active.`,
+            next
+              ? `Your next charge on ${next} will be ${price}. The period you already paid for does not change.`
+              : `Your next charges will be ${price}. The period you already paid for does not change.`,
+          ],
+          cta: 'Continue learning',
+        }
+  }
+  return locale === 'ru'
+    ? {
+        subject: `${BRAND} — Подписка возобновлена`,
+        title: 'Подписка возобновлена',
+        lines: [
+          `Отмена снята: ваша подписка ${BRAND} продолжается как раньше.`,
+          next ? `Следующее списание: ${next}.` : 'Подписка будет продлеваться автоматически.',
+        ],
+        cta: 'Продолжить обучение',
+      }
+    : {
+        subject: `${BRAND} — Subscription resumed`,
+        title: 'Subscription resumed',
+        lines: [
+          `Your cancellation has been lifted: your ${BRAND} subscription continues as before.`,
+          next ? `Your next charge: ${next}.` : 'Your subscription will renew automatically.',
+        ],
+        cta: 'Continue learning',
+      }
+}
+
+/** Subject, plain text and HTML of the "stay for $19.99" / "resumed" confirmation (pure: no sending). */
+export function renderSubscriptionNoticeEmail(input: SubscriptionNoticeEmail): { subject: string; text: string; html: string } {
+  const locale = resolveMailLocale(input.locale)
+  const origin = publicOrigin()
+  const year = new Date().getFullYear()
+  const copy = subscriptionNoticeCopy(input, locale)
+  const login = loginUrl(origin, locale)
+  const innerHtml = `<tr>
+            <td style="padding:8px 28px 0;">
+              <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:800;color:${DARK};">${copy.title}</h1>
+              ${copy.lines.map((l) => `<p style="margin:0 0 12px;font-size:16px;line-height:1.5;color:${DARK};">${l}</p>`).join('\n              ')}
+              <p style="margin:12px 0 24px;text-align:center;">${ctaButton(login, copy.cta)}</p>
+              <p style="margin:0 0 24px;font-size:15px;line-height:1.55;color:${DARK};">— ${locale === 'ru' ? `Команда ${BRAND}` : `The ${BRAND} Team`}</p>
+            </td>
+          </tr>`
+  return {
+    subject: copy.subject,
+    text: [copy.title, '', ...copy.lines, '', login, '', `© ${year} ${BRAND} · ${BRAND_HOST}`].join('\n'),
+    html: brandedEmailHtml({ origin, year, locale, innerHtml }),
+  }
+}
+
+/** Confirmation after "stay for $19.99" or "resume". A mail failure never rolls back the Stripe change. */
+export async function sendSubscriptionNoticeEmail(input: SubscriptionNoticeEmail): Promise<void> {
+  const env = loadEnv()
+
+  if (!env.AUTH_RESEND_KEY) {
+    if (env.NODE_ENV === 'production') {
+      console.error(`[subscription-mail] AUTH_RESEND_KEY missing; skipped ${input.to} (${input.kind})`)
+      return
+    }
+    console.log(`[subscription-mail] ${input.to} → ${input.kind}`)
+    return
+  }
+
+  const mail = renderSubscriptionNoticeEmail(input)
+  const resend = new Resend(env.AUTH_RESEND_KEY)
+  const { error } = await resend.emails.send({
+    from: env.AUTH_EMAIL,
+    to: input.to,
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+  })
+  if (error) {
+    throw new Error(JSON.stringify(error))
+  }
+}

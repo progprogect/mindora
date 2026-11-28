@@ -23,6 +23,10 @@ const EnvSchema = z.object({
   STRIPE_MONTHLY_4999_PRICE_ID: z.string().optional().default(''),
   /** Funnel membership downsell ($29.99/mo). Falls back to STRIPE_MONTHLY_PRICE_ID. */
   STRIPE_MONTHLY_2999_PRICE_ID: z.string().optional().default(''),
+  /** Funnel `sub_out_new` membership main ($69/mo). No fallback: a wrong price must never be billed as $69. */
+  STRIPE_MONTHLY_6900_PRICE_ID: z.string().optional().default(''),
+  /** Retention offer: Mindora Academy PRO at $19.99/mo, shown once on cancel. No fallback. */
+  STRIPE_MONTHLY_1999_PRICE_ID: z.string().optional().default(''),
   STRIPE_QUARTERLY_PRICE_ID: z.string().optional().default(''),
   STRIPE_ANNUAL_PRICE_ID: z.string().optional().default(''),
   STRIPE_SIX_MONTH_PRICE_ID: z.string().optional().default(''),

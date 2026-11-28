@@ -281,6 +281,14 @@ export type SubscriptionDto = {
   cancelAtPeriodEnd: boolean
   cancellable: boolean
   isYearly?: boolean
+  /** `trial` while trialing, `active` when paid, `other` otherwise. */
+  state?: 'trial' | 'active' | 'other'
+  /** End of the free period (unix seconds). */
+  trialEnd?: number | null
+  /** Recurring amount in cents: what the next charge will be. */
+  priceCents?: number | null
+  /** Whether the $19.99 cancel offer may be shown. */
+  retentionOffer?: 'available' | 'used' | 'unavailable'
 } | null
 
 export async function fetchSubscription() {
@@ -299,6 +307,28 @@ export async function cancelSubscription() {
     method: 'POST',
     body: '{}',
   })
+}
+
+/** Price of the cancel retention offer, in cents (the server applies the real Stripe price). */
+export const RETENTION_PRICE_CENTS = 1999
+
+export async function acceptRetentionOffer() {
+  return apiJson<{ alreadyApplied: boolean; subscription: NonNullable<SubscriptionDto> }>(
+    '/api/me/subscription/retention-accept',
+    { method: 'POST', body: '{}' },
+  )
+}
+
+export async function resumeSubscription() {
+  return apiJson<{ resumed: boolean; subscription: NonNullable<SubscriptionDto> }>('/api/me/subscription/resume', {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+/** Cancel-flow analytics (state and price are taken from the subscription on the server). */
+export function reportCancelEvent(event: 'cancel_flow_opened' | 'cancel_step1_stay' | 'retention_offer_shown') {
+  void apiJson('/api/me/subscription/event', { method: 'POST', body: JSON.stringify({ event }) }).catch(() => undefined)
 }
 
 export async function updateName(name: string) {

@@ -32,7 +32,8 @@
     "db:seed-materials": "tsx server/scripts/seed-materials.ts",
     "db:seed-local-personas": "tsx server/scripts/seed-local-personas.ts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "tsx --test server/lib/*.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.6",
