@@ -117,6 +117,21 @@ export const subscriptions = pgTable('subscriptions', {
   stripeSubscriptionId: text('stripe_subscription_id'),
   cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
   cancelEmailSentAt: timestamp('cancel_email_sent_at', { withTimezone: true }),
+  /** Set once when the person accepts the $19.99 cancel offer (the offer is shown only once). */
+  retentionOfferUsedAt: timestamp('retention_offer_used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Cancel-flow analytics: opened, stayed on step 1, offer shown / accepted, cancelled, resumed (state: trial | active). */
+export const subscriptionEvents = pgTable('subscription_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  subscriptionId: text('subscription_id'),
+  event: text('event').notNull(),
+  state: text('state'),
+  priceBefore: integer('price_before'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
