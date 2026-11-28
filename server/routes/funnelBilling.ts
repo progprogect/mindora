@@ -13,10 +13,12 @@ import {
   funnelSubscribeIdempotencyKey,
   type FunnelUpsellOffer,
   membershipAmountCents,
+  NEW_FLOW_MEMBERSHIP_MAIN_CENTS,
   normalizeFunnelPlan,
   resolveFunnelUpsell,
   resolveMembershipPriceId,
 } from '../lib/funnelOffers.js'
+import { assertMembershipPrice } from '../lib/funnelCheckout.js'
 import { cancelActivationEmails } from '../lib/funnelActivation.js'
 import { scheduleTrialChargeReminder } from '../lib/funnelReminders.js'
 import {
@@ -329,7 +331,7 @@ funnelBillingRoutes.post('/funnel/subscribe', async (c) => {
   const { ctx } = resolved
   console.log('[funnel] subscribe', { plan, flow: ctx.session.flow ?? null, sid: ctx.session.sid })
 
-  const priceId = resolveMembershipPriceId(plan)
+  const priceId = resolveMembershipPriceId(plan, ctx.session.flow)
   if (!priceId) {
     console.error('[funnel] subscribe refused: membership price is not configured', { plan })
     return c.json(
@@ -340,6 +342,19 @@ funnelBillingRoutes.post('/funnel/subscribe', async (c) => {
       },
       503,
     )
+  }
+
+  if (ctx.session.flow === 'sub_out_new' && plan === 'main') {
+    // The $69 price comes from its own env var; refuse unless Stripe really holds an active $69 monthly USD price.
+    try {
+      await assertMembershipPrice(priceId, NEW_FLOW_MEMBERSHIP_MAIN_CENTS, 'STRIPE_MONTHLY_6900_PRICE_ID')
+    } catch (error) {
+      console.error('[funnel] subscribe refused: $69 price check failed', error)
+      return c.json(
+        { success: false, message: 'Membership price is not configured yet.', code: 'price_not_configured' },
+        503,
+      )
+    }
   }
 
   const [recorded] = await db
@@ -372,7 +387,7 @@ funnelBillingRoutes.post('/funnel/subscribe', async (c) => {
           userId: ctx.userId,
           stripeSubscriptionId: fresh.id,
           email: ctx.email,
-          amountCents: fresh.items.data[0]?.price.unit_amount ?? membershipAmountCents(plan),
+          amountCents: fresh.items.data[0]?.price.unit_amount ?? membershipAmountCents(plan, ctx.session.flow),
           trialEndUnix: fresh.trial_end,
           locale: billingLocale(c, ctx.session),
         })
@@ -384,7 +399,7 @@ funnelBillingRoutes.post('/funnel/subscribe', async (c) => {
   }
 
   const stripe = getStripe()
-  const amountCents = membershipAmountCents(plan)
+  const amountCents = membershipAmountCents(plan, ctx.session.flow)
   try {
     const created = await stripe.subscriptions.create(
       {
@@ -448,8 +463,8 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
     return c.json({ success: false, message: 'Invalid payload', code: 'invalid_payload' }, 400)
   }
 
-  const offer = resolveFunnelUpsell(parsed.data.product, parsed.data.state)
-  if (!offer) {
+  // Unknown product / downsell without a downsell: refused before anything else (the same set of offers in every flow).
+  if (!resolveFunnelUpsell(parsed.data.product, parsed.data.state)) {
     return c.json({ success: false, message: 'Unknown offer or price', code: 'unknown_offer' }, 400)
   }
 
@@ -462,6 +477,11 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
     return c.json({ success: false, message: resolved.message, code: resolved.code }, resolved.status)
   }
   const { ctx } = resolved
+  // The amount depends on the funnel flow of the session (the `sub_out_new` copy has its own upsell prices).
+  const offer = resolveFunnelUpsell(parsed.data.product, parsed.data.state, ctx.session.flow)
+  if (!offer) {
+    return c.json({ success: false, message: 'Unknown offer or price', code: 'unknown_offer' }, 400)
+  }
   const next = nextStepAfterUpsell(offer.product, ctx.session.flow)
 
   if (await ownsOffer(ctx.userId, offer.offerSlug)) {

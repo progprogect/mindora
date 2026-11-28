@@ -117,7 +117,13 @@ const ACADEMY_UNIT_AMOUNT = 4999
 const verifiedAcademyPrices = new Set<string>()
 
 async function assertAcademyPrice(priceId: string): Promise<void> {
-  if (verifiedAcademyPrices.has(priceId)) return
+  return assertMembershipPrice(priceId, ACADEMY_UNIT_AMOUNT, 'STRIPE_MONTHLY_4999_PRICE_ID')
+}
+
+/** Throws unless `priceId` is an active monthly USD Stripe price of exactly `cents` (`sub_out_new` uses $69). */
+export async function assertMembershipPrice(priceId: string, cents: number, envName: string): Promise<void> {
+  const cacheKey = `${priceId}:${cents}`
+  if (verifiedAcademyPrices.has(cacheKey)) return
   let price
   try {
     price = await getStripe().prices.retrieve(priceId)
@@ -129,15 +135,15 @@ async function assertAcademyPrice(priceId: string): Promise<void> {
   if (
     !price.active ||
     price.currency !== 'usd' ||
-    price.unit_amount !== ACADEMY_UNIT_AMOUNT ||
+    price.unit_amount !== cents ||
     price.recurring?.interval !== 'month' ||
     price.recurring.interval_count !== 1
   ) {
     throw new PriceNotConfiguredError(
-      `STRIPE_MONTHLY_4999_PRICE_ID must be an active $49.99 monthly USD price (got ${price.unit_amount} ${price.currency}).`,
+      `${envName} must be an active $${(cents / 100).toFixed(2)} monthly USD price (got ${price.unit_amount} ${price.currency}).`,
     )
   }
-  verifiedAcademyPrices.add(priceId)
+  verifiedAcademyPrices.add(cacheKey)
 }
 
 /**

@@ -354,6 +354,21 @@ funnelPageRoutes.get('/start-kit-sub-out-offer', (c) => {
   return htmlResponse(c, html)
 })
 
+/**
+ * Sub Out copy with its own prices ($69 membership, new upsell amounts): own landing, membership and upsell pages and
+ * its own funnel flow `sub_out_new`. The kit stays $1. Not a price variant of `/start-kit-sub-out`.
+ */
+funnelPageRoutes.get('/start-kit-sub-out-new-offer', (c) => {
+  const html = injectFunnel(loadPage('landing-sub-out-new.html'), {
+    kit: 'starter',
+    flow: 'sub_out_new',
+    locale: getRequestLocale(c),
+    preview: false,
+    ...pricePayload(),
+  })
+  return htmlResponse(c, html)
+})
+
 funnelPageRoutes.get('/start-kit-sub-in', (c) => {
   const html = injectFunnel(loadPage('landing-sub-in.html'), {
     kit: 'starter',
@@ -436,7 +451,12 @@ funnelPageRoutes.get('/account/membership', async (c) => {
   await fulfillCheckoutReturn(c)
   return serveAccountPage(
     c,
-    (flow) => (flow === 'sub_out' ? 'membership-sub-out.html' : 'membership.html'),
+    (flow) =>
+      flow === 'sub_out_new'
+        ? 'membership-sub-out-new.html'
+        : flow === 'sub_out'
+          ? 'membership-sub-out.html'
+          : 'membership.html',
     'membership',
     (session) => ({
       nextUrl: withLocalePrefix(funnelLocale(c, session), '/account/upsell?step=prompts'),
@@ -454,7 +474,7 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
     return c.redirect(withLocalePrefix(funnelLocale(c), '/account/upsell?step=prompts'), 302)
   }
 
-  return serveAccountPage(c, 'upsell.html', requested, (session) => {
+  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
     const locale = funnelLocale(c, session)
     const next =
       requested === 'upsell_prompts'

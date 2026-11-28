@@ -35,7 +35,7 @@ const landingCheckoutSchema = z.object({
   variant: z.string().optional(),
   kit: z.string().optional(),
   /** Starter Kit Sub Out / Sub In (registration after the upsells). */
-  flow: z.enum(['sub_out', 'sub_in']).optional(),
+  flow: z.enum(['sub_out', 'sub_in', 'sub_out_new']).optional(),
   /** Price variant of the Sub Out funnel (e.g. `offer`); the landing reads it from `window.FUNNEL.priceVariant`. */
   price_variant: z.enum(FUNNEL_PRICE_VARIANTS).optional(),
   name: z.string().trim().max(200).optional(),
