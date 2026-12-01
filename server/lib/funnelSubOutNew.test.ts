@@ -120,11 +120,11 @@ describe('sub_out_new: no forgotten prices on the pages', () => {
     assert.equal(html.includes('$69'), false)
   })
 
-  it('the landing copy starts the sub_out_new flow at the $1 kit', () => {
+  it('the landing copy starts the sub_out_new flow and passes the price variant to Checkout', () => {
     const html = read('funnel-pages/landing-sub-out-new.html')
     assert.ok(html.includes("flow: 'sub_out_new'"))
     assert.equal(html.includes("flow: 'sub_out'"), false)
-    assert.equal(html.includes('price_variant'), false)
+    assert.ok(html.includes('price_variant: (window.FUNNEL && FUNNEL.priceVariant)'))
     const original = read('funnel-pages/landing-sub-out.html')
     assert.ok(original.includes("flow: 'sub_out'"))
   })

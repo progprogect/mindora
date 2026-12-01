@@ -36,11 +36,13 @@ describe('funnel landings: every funnel keeps its own flow and kit price', () =>
     assert.ok(html.includes("flow: 'sub_out'") && !html.includes("flow: 'sub_out_new'"))
   })
 
-  it('/start-kit-sub-out-offer is unchanged: sub_out at $4.99', async () => {
-    const f = funnelJson(await page('/start-kit-sub-out-offer'))
-    assert.equal(f.flow, 'sub_out')
+  it('/start-kit-sub-out-offer: $4.99 kit on the sub_out_new pages (own prices for membership and upsells)', async () => {
+    const html = await page('/start-kit-sub-out-offer')
+    const f = funnelJson(html)
+    assert.equal(f.flow, 'sub_out_new')
     assert.equal(f.priceVariant, 'offer')
     assert.equal(f.price, '$4.99')
+    assert.ok(html.includes("flow: 'sub_out_new'") && !html.includes("flow: 'sub_out'"))
   })
 
   it('/start-kit-sub-in and /start-kit still render', async () => {

@@ -636,7 +636,7 @@ if (VARIANTS[v]) { document.getElementById('h1').innerHTML = VARIANTS[v].h1; doc
 const PREVIEW = false;
 async function goCheckout(btn){
   btn.disabled = true;
-  const payload = { flow: 'sub_out_new', kit: 'starter', variant: v || 'default', block: btn.dataset.block, exit_bonus: btn.dataset.bonus === '1', utm: location.search, lang: (window.MindoraI18n && MindoraI18n.lang) || 'en' };
+  const payload = { flow: 'sub_out_new', kit: 'starter', price_variant: (window.FUNNEL && FUNNEL.priceVariant) || undefined, variant: v || 'default', block: btn.dataset.block, exit_bonus: btn.dataset.bonus === '1', utm: location.search, lang: (window.MindoraI18n && MindoraI18n.lang) || 'en' };
   try {
     // DEV: POST /api/checkout → Stripe Checkout Session на цену варианта (customer_creation: 'always',
     //      payment_intent_data.setup_future_usage: 'off_session') → { url }

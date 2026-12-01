@@ -246,7 +246,7 @@ export function nextUrlAfter(
 
 /** Landing page of a flow (where an expired funnel session is sent back to). */
 export function flowLandingPath(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
-  if (flow === 'sub_out_new') return '/start-kit-sub-out-new-offer'
+  if (flow === 'sub_out_new') return priceVariant ? `/start-kit-sub-out${variantSuffix(priceVariant)}` : '/start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? '/start-kit-sub-in' : '/start-kit-sub-out'}${variantSuffix(priceVariant)}`
 }
 

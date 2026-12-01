@@ -73,13 +73,22 @@ describe('price variants: session token and paths', () => {
     assert.equal(flowFunnelSource('sub_out', 'offer'), 'start-kit-sub-out-offer')
     assert.equal(flowFunnelSource('sub_in'), 'start-kit-sub-in')
   })
+
+  it('sub_out_new keeps its own source at $1 and reports the $4.99 offer under the running ads source', () => {
+    assert.equal(flowLandingPath('sub_out_new'), '/start-kit-sub-out-new-offer')
+    assert.equal(flowCancelPath('sub_out_new'), '/start-kit-sub-out-new-offer')
+    assert.equal(flowFunnelSource('sub_out_new'), 'start-kit-sub-out-new-offer')
+    assert.equal(flowLandingPath('sub_out_new', 'offer'), '/start-kit-sub-out-offer')
+    assert.equal(flowCancelPath('sub_out_new', 'offer'), '/start-kit-sub-out-offer')
+    assert.equal(flowFunnelSource('sub_out_new', 'offer'), 'start-kit-sub-out-offer')
+  })
 })
 
 describe('price variants: Stripe Checkout amount', () => {
   process.env.STRIPE_SECRET_KEY ||= 'sk_test_stub'
 
-  async function checkoutAmount(priceVariant?: 'offer', withFlow = true) {
-    const flow = withFlow ? ('sub_out' as const) : undefined
+  async function checkoutAmount(priceVariant?: 'offer', withFlow = true, flowName: 'sub_out' | 'sub_out_new' = 'sub_out') {
+    const flow = withFlow ? flowName : undefined
     const { getStripe } = await import('./stripe.js')
     const { createDollarCheckoutSession } = await import('./funnelCheckout.js')
     let params: any
@@ -117,6 +126,16 @@ describe('price variants: Stripe Checkout amount', () => {
     assert.equal(params.metadata.price_variant, undefined)
     assert.match(params.cancel_url, /\/en\/start-kit-sub-out\?cancelled=1$/)
     assert.equal(verifyFunnelToken(out.token)?.priceVariant, undefined)
+  })
+
+  it('sub_out_new + offer charges 499 cents, keeps the offer source and returns to the offer landing', async () => {
+    const { params, out } = await checkoutAmount('offer', true, 'sub_out_new')
+    assert.equal(params.line_items[0].price_data.unit_amount, 499)
+    assert.equal(params.metadata.price_variant, 'offer')
+    assert.equal(params.metadata.flow, 'sub_out_new')
+    assert.match(params.cancel_url, /\/en\/start-kit-sub-out-offer\?cancelled=1$/)
+    assert.equal(verifyFunnelToken(out.token)?.priceVariant, 'offer')
+    assert.equal(verifyFunnelToken(out.token)?.flow, 'sub_out_new')
   })
 
   it('a variant never applies to a funnel without a flow', async () => {

@@ -138,8 +138,8 @@ checkoutRoutes.post('/checkout', async (c) => {
   const parsed = landingCheckoutSchema.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.json({ error: 'Invalid payload' }, 400)
   const flow = parsed.data.flow
-  // Only Sub Out has a price variant; Sub In and the old funnels always stay on $1.
-  const priceVariant = flow === 'sub_out' ? parsed.data.price_variant : undefined
+  // Only Sub Out (and its `sub_out_new` copy) has a price variant; Sub In and the old funnels always stay on $1.
+  const priceVariant = flow === 'sub_out' || flow === 'sub_out_new' ? parsed.data.price_variant : undefined
   const kit = flow ? 'starter' : resolveLandingKit({ kit: parsed.data.kit, variant: parsed.data.variant })
   if (!kit) return c.json({ error: 'Unknown funnel kit' }, 400)
   if (!isStripeConfigured()) return c.json({ error: STRIPE_UNAVAILABLE }, 503)

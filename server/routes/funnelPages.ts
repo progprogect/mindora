@@ -342,11 +342,14 @@ funnelPageRoutes.get('/start-kit-sub-out', (c) => {
   return htmlResponse(c, html)
 })
 
-/** Sub Out at $4.99 (split test): the same landing and funnel, only the price variant differs. */
+/**
+ * Sub Out at $4.99 (split test, running ads): the kit is $4.99 (price variant `offer`), the membership and upsells use the
+ * `sub_out_new` prices ($69 and the new upsell amounts). Sessions minted earlier as `sub_out` + `offer` still finish on the old pages.
+ */
 funnelPageRoutes.get('/start-kit-sub-out-offer', (c) => {
-  const html = injectFunnel(loadPage('landing-sub-out.html'), {
+  const html = injectFunnel(loadPage('landing-sub-out-new.html'), {
     kit: 'starter',
-    flow: 'sub_out',
+    flow: 'sub_out_new',
     locale: getRequestLocale(c),
     preview: false,
     ...pricePayload('offer'),
