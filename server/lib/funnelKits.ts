@@ -12,7 +12,7 @@ const LANDING_PRODUCTS: Record<'starter' | 'guide', KitProduct> = {
   starter: {
     name: 'Mindora AI Starter Kit',
     description:
-      '6 AI courses · 1,000+ prompts · templates · gift course + planner · lifetime access',
+      '6 AI courses · 2,000+ prompts · templates · gift course + planner · lifetime access',
     cancelPath: '/start-kit',
     funnelSource: 'start-kit',
   },
