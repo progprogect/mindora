@@ -610,7 +610,7 @@ function mindoraAccountSteps(step, total){
   if (!sid) return;
   const key = 'mindora_purchase_' + sid;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch(e) {}
-  if (window.dataLayer) dataLayer.push({ event: 'mindora_purchase', transaction_id: sid, value: (window.FUNNEL && FUNNEL.priceValue) || 1.00, currency: 'USD', kit: 'starter', funnel_flow: 'sub_out_new', funnel_variant: (window.FUNNEL && FUNNEL.priceVariant) || 'new_offer' });
+  if (window.dataLayer) dataLayer.push({ event: 'mindora_purchase', transaction_id: sid, value: (window.FUNNEL && FUNNEL.priceValue) || 1.00, currency: 'USD', kit: (window.FUNNEL && FUNNEL.kit) || 'starter', funnel_flow: (window.FUNNEL && FUNNEL.flow) || 'sub_out_new', funnel_variant: (window.FUNNEL && FUNNEL.priceVariant) || 'new_offer' });
 })();
 
 window.FUNNEL = window.FUNNEL || {
@@ -634,6 +634,13 @@ scrollTo(0,0); addEventListener('load', () => scrollTo(0,0)); addEventListener('
   };
   if (K[kit]) { set('.options .opt:first-child p', K[kit].opt); }
 })();
+/* /start (flow start): свой даунсел $39.99 и «No thanks» над галочкой согласия */
+if (FUNNEL.flow === 'start') {
+  document.querySelector('#downsell .t b').textContent = '$39.99/month';
+  document.querySelector('#downsell [data-buy]').dataset.buy = 'monthly_3999';
+  const no = document.querySelector('[data-decline]'), agreeBox = document.querySelector('.consent.agreebox');
+  if (no && agreeBox) agreeBox.parentElement.insertBefore(no, agreeBox);
+}
 const d8Date = new Date(FUNNEL.day8);
 const d8Months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const d8 = d8Months[d8Date.getMonth()] + ' ' + d8Date.getDate();
@@ -713,6 +720,6 @@ document.getElementById('final-no').addEventListener('click', () => { window.min
 addEventListener('keydown', e => { if (e.key === 'Escape' && ds.classList.contains('open')) { window.mindoraGo(FUNNEL.nextUrl); } });
 </script>
 <script src="https://js.stripe.com/v3/"></script>
-<script src="/funnel-assets/i18n.js?v=10"></script>
+<script src="/funnel-assets/i18n.js?v=15"></script>
 </body>
 </html>

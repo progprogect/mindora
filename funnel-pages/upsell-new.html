@@ -358,6 +358,16 @@ const OFFERS = {
   }
 };
 
+/* свои зачёркнутые цены и тексты планеров воронки, если сервер их передал (`/start`); суммы списания не меняются */
+const OWN = window.FUNNEL && FUNNEL.upsellCopy;
+if (OWN) {
+  for (const k in OWN.was) OFFERS[k].offer.was = OWN.was[k];
+  const pl = OFFERS.planners;
+  pl.offer.h1 = OWN.plannersH1;
+  pl.extra = OWN.plannersCompare.reduce((html, [from, to]) => html.replace(from, to), pl.extra);
+  pl.why = pl.why.map(w => w.replace(...OWN.plannersEach));
+}
+
 /* каждый шаг и даунсел всегда открываются сверху страницы */
 try { history.scrollRestoration = 'manual'; } catch(e) {}
 function toTop(){ window.mindoraTop(); }
@@ -516,6 +526,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElement
 if (openPopup) showPopup();
 </script>
 <script src="https://js.stripe.com/v3/"></script>
-<script src="/funnel-assets/i18n.js?v=10"></script>
+<script src="/funnel-assets/i18n.js?v=15"></script>
 </body>
 </html>

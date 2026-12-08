@@ -17,6 +17,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     name: text('name'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set on every sign-in: cancels the `/start` access emails and ends their one-click link. */
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   },
   (table) => [uniqueIndex('users_email_idx').on(table.email)],
 )

@@ -20,6 +20,7 @@ const PLAN_ALIASES: Record<string, FunnelPlan> = {
   monthly_4999: 'main',
   monthly_2999: 'downsell',
   monthly_6900: 'main',
+  monthly_3999: 'downsell',
 }
 
 const UPSELL_BY_PRODUCT: Record<
@@ -54,9 +55,10 @@ export function isFunnelUpsellProduct(value: string): value is FunnelUpsellProdu
 
 export function resolveMembershipPriceId(plan: FunnelPlan, flow?: string): string | null {
   const env = loadEnv()
-  if (flow === NEW_FLOW && plan === 'main') {
-    // No fallback to the $49.99 price: a missing $69 price refuses the subscription instead of billing the wrong amount.
-    const id = env.STRIPE_MONTHLY_6900_PRICE_ID.trim()
+  const own = ownPriceEnv(plan, flow)
+  if (own) {
+    // No fallback to another price: a missing one refuses the subscription instead of billing the wrong amount.
+    const id = env[own].trim()
     return id && !isPlaceholderPrice(id) ? id : null
   }
   const primary =
@@ -68,8 +70,21 @@ export function resolveMembershipPriceId(plan: FunnelPlan, flow?: string): strin
 }
 
 export function membershipAmountCents(plan: FunnelPlan, flow?: string): number {
-  if (flow === NEW_FLOW && plan === 'main') return NEW_FLOW_MEMBERSHIP_MAIN_CENTS
+  if (usesNewPrices(flow) && plan === 'main') return NEW_FLOW_MEMBERSHIP_MAIN_CENTS
+  if (flow === 'start') return START_MEMBERSHIP_DOWNSELL_CENTS
   return plan === 'main' ? 4999 : 2999
+}
+
+/** Env var of a price that belongs to this flow alone; `null` = the shared membership prices. */
+export function ownPriceEnv(plan: FunnelPlan, flow?: string) {
+  if (usesNewPrices(flow) && plan === 'main') return 'STRIPE_MONTHLY_6900_PRICE_ID' as const
+  if (flow === 'start') return 'STRIPE_MONTHLY_3999_PRICE_ID' as const
+  return null
+}
+
+/** `start` shares the $69 membership and the upsell amounts of `sub_out_new`. */
+function usesNewPrices(flow?: string): boolean {
+  return flow === NEW_FLOW || flow === 'start'
 }
 
 export type FunnelUpsellState = 'offer' | 'downsell'
@@ -82,6 +97,20 @@ const NEW_FLOW_UPSELL_CENTS: Record<FunnelUpsellProduct, { offerCents: number; d
   planners_bundle: { offerCents: 1195 },
 }
 export const NEW_FLOW_MEMBERSHIP_MAIN_CENTS = 6900
+export const START_MEMBERSHIP_DOWNSELL_CENTS = 3999
+
+/** What `/start` shows differently on the shared upsell page: display only, the charged amounts are the tables above. */
+export const START_UPSELL_COPY = {
+  was: { coach: '59.95', prompts: '39.95', planners: '29.50' },
+  plannersH1: '10 planners are better than two',
+  /** [text of the shared page, text for `/start`] */
+  plannersCompare: [
+    ['Buy 4 later', 'Buy 2 later'],
+    ['$15.80', '$5.90'],
+    ['for 4 planners', 'for 2 planners'],
+  ],
+  plannersEach: ['$3.95 each', '$2.95 each'],
+}
 
 /**
  * The amount always comes from this table, never from the request. Only the coach has a downsell;
@@ -94,7 +123,7 @@ export function resolveFunnelUpsell(
 ): FunnelUpsellOffer | null {
   if (!isFunnelUpsellProduct(product)) return null
   const def = UPSELL_BY_PRODUCT[product]
-  const amounts = flow === NEW_FLOW ? NEW_FLOW_UPSELL_CENTS[product] : def
+  const amounts = usesNewPrices(flow) ? NEW_FLOW_UPSELL_CENTS[product] : def
   const cents = state === 'downsell' ? amounts.downsellCents : amounts.offerCents
   if (cents == null) return null
   return {

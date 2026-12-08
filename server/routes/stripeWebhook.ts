@@ -444,7 +444,7 @@ export async function fulfillKitCheckoutSession(
 
   try {
     if (flow && !(await wasKitGranted(session.id))) {
-      const existing = await findExistingAccess(email)
+      const existing = await findExistingAccess(email, kit)
       if (existing?.hasKit) {
         await undoDuplicateKitCheckout(session, metadata, { userId: existing.userId, name: existing.name }, email, lang)
         return

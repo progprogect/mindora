@@ -30,17 +30,17 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 </script>
 
 <title>Mindora Academy — The Complete Claude AI Guide</title>
-<meta name="description" content="The Complete Claude AI Guide, 1,000+ prompts, ready-made templates and practical Mindora lessons — for $1.">
+<meta name="description" content="The Complete Claude AI Guide, 2,000+ prompts, ready-made templates and practical Mindora lessons — for $4.99.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <!--
-  DEV NOTES — второй лендинг воронки (упор на гайды), маршрут например /guide-claude
-  - Остальная воронка та же: data-cta="checkout" → POST /api/checkout {variant:'guide-claude'} → Stripe $1 → /account/verify → ...
-  - Продукт в Checkout: «Mindora Claude AI Guide Kit», $1. После оплаты выдать всё из блока «What you get» (навсегда).
+  DEV NOTES — лендинг воронки «Старт» (гайд по Claude), маршрут /en/start (и /ru/start)
+  - Остальная воронка та же: data-cta="checkout" → POST /api/checkout {variant:'guide-claude'} → Stripe $4.99 → /account/membership → апсейлы → /account/verify → /account/onboard
+  - Продукт в Checkout: «Mindora Claude AI Guide Kit», $4.99. После оплаты выдать всё из блока «What you get» (навсегда).
   - Гайды (Claude Guide, Projects template, 50 automation templates, шаблоны) должны быть добавлены на платформу до запуска.
-  - Цены в блоке «What you get» — подтвердить. Если промптов будет 1,900+ — заменить «1,000+» во всех местах.
-  - Картинки — в папке /funnel-assets/ (см. README).
+  - Цены в блоке «What you get» — подтвердить. Если промптов будет 1,900+ — заменить «2,000+» во всех местах.
+  - Картинки — в папке assets/ (в архиве для сервера — /funnel-assets/).
 -->
 <style>
 :root{
@@ -94,7 +94,7 @@ header .btn{padding:12px 22px;font-size:15px;box-shadow:none}
 .trust span{display:flex;align-items:center;gap:6px}
 .stars{color:#F5B100!important;letter-spacing:1px}
 
-/* the $1 card — echoes the ad creative */
+/* the $4.99 card — echoes the ad creative */
 .offer{position:relative;background:var(--white);border-radius:var(--r-lg);padding:30px;box-shadow:0 30px 60px -30px rgba(15,23,51,.35);border:1px solid var(--line)}
 .offer .owl{position:absolute;right:-26px;top:-58px;width:120px;transform:rotate(6deg)}
 .price-row{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
@@ -389,7 +389,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <header>
   <div class="wrap">
     <a class="logo" href="#"><img src="/funnel-assets/owl.png" alt="" onerror="this.remove()"><span>Mindora<small>academy</small></span></a>
-    <button class="btn" data-cta="checkout" data-block="header">Start for $1</button>
+    <button class="btn" data-cta="checkout" data-block="header">Start for $4.99</button>
   </div>
 </header>
 
@@ -411,13 +411,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
     <div class="offer">
       <img class="owl" src="/funnel-assets/owl.png" alt="Mindora owl" onerror="this.remove()">
-      <div class="price-row"><b>$1</b><em>one-time · today</em></div>
+      <div class="price-row"><b>$4.99</b><em>today</em></div>
       <ul>
         <li><div class="ico">📘</div><div><b>The Complete Claude AI Guide</b><span>Models, Projects, Artifacts, prompting, automations</span></div></li>
-        <li><div class="ico">💬</div><div><b>1,000+ prompts + templates</b><span>Ready-made for work, business and family life</span></div></li>
+        <li><div class="ico">💬</div><div><b>2,000+ prompts + templates</b><span>Ready-made for work, business and family life</span></div></li>
         <li><div class="ico">🎓</div><div><b>3 practical courses + a gift course</b><span>Step-by-step lessons inside Mindora Academy</span></div></li>
       </ul>
-      <button class="btn full" data-cta="checkout" data-block="hero">Start for $1</button>
+      <button class="btn full" data-cta="checkout" data-block="hero">Start for $4.99</button>
       <p class="fine center">✓ No paid Claude plan needed to start · ✓ Yours forever</p>
     </div>
   </div>
@@ -428,13 +428,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="wrap narrow">
     <div class="center">
       <span class="pill">📦 What's in the guide kit</span>
-      <h2>For <span class="blue">$1</span> you get what normally sells for <span class="gold">$389</span></h2>
+      <h2>For <span class="blue">$4.99</span> you get what normally sells for <span class="gold">$389</span></h2>
       <p class="lead">The guide, prompts, ready-made templates and practical lessons — yours forever.</p>
     </div>
     <div class="vstack">
       <div class="vgroup">📘 Guides &amp; templates</div>
       <div class="vrow"><i>✓</i><div><b>The Complete Claude AI Guide</b><span>Opus, Sonnet, Haiku — which model for which task · <em class="fv">Forever</em></span></div><s>$49</s></div>
-      <div class="vrow"><i>✓</i><div><b>1,000+ ready-to-use prompts</b><span>Real-life situations — work, school, contracts, emails · <em class="fv">Forever</em></span></div><s>$29</s></div>
+      <div class="vrow"><i>✓</i><div><b>2,000+ ready-to-use prompts</b><span>Real-life situations — work, school, contracts, emails · <em class="fv">Forever</em></span></div><s>$29</s></div>
       <div class="vrow"><i>✓</i><div><b>Ready-made Claude Project</b><span>Import in minutes, everything already set up · <em class="fv">Forever</em></span></div><s>$29</s></div>
       <div class="vrow"><i>✓</i><div><b>50 automation templates</b><span>Plug-and-play routines for your everyday work · <em class="fv">Forever</em></span></div><s>$39</s></div>
       <div class="vrow"><i>✓</i><div><b>Work templates</b><span>Emails, reports, presentations, job applications · <em class="fv">Forever</em></span></div><s>$29</s></div>
@@ -447,7 +447,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="vrow"><i>✓</i><div><b>Certificate for every course</b><span>Unique ID — ready for LinkedIn or your CV</span></div><em class="inc">Included</em></div>
       <div class="vgift"><img src="/funnel-assets/c-ai-7step.jpg" alt="" style="width:110px;aspect-ratio:2/1;object-fit:cover"><div><small>GIFT COURSE</small><b>The 7-Step AI Beginners Challenge</b><span>7 lessons · from "what is AI" to using it every day</span></div><em><s>$39</s> Free</em></div>
       <div class="vtotal"><span>Total real value</span><s>$389</s></div>
-      <div class="vtoday"><div><b>Today: $1</b><span>You save $388 · yours forever</span></div><span class="off">−99%</span></div>
+      <div class="vtoday"><div><b>Today: $4.99</b><span>You save $384 · yours forever</span></div><span class="off">−99%</span></div>
     </div>
     <div class="triggers">
       <div>⚡<b>Instant access</b><span>Start in 60 seconds</span></div>
@@ -455,7 +455,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div>🔓<b>No subscription</b><span>Nothing renews automatically</span></div>
       <div>🔒<b>Secure checkout</b><span>Processed by Stripe</span></div>
     </div>
-    <div class="vcta"><button class="btn" data-cta="checkout" data-block="stack">Start for $1 →</button></div>
+    <div class="vcta"><button class="btn" data-cta="checkout" data-block="stack">Start for $4.99 →</button></div>
   </div>
 </section>
 
@@ -533,12 +533,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="pr"><span>📝</span><div><b>Structured prompting &amp; custom instructions</b><small>Techniques that make answers sharper</small></div><em>In the guide</em></div>
       <div class="pr"><span>💻</span><div><b>Claude Code &amp; Artifacts</b><small>Coding, data analysis, building small apps</small></div><em>In the guide</em></div>
       <div class="pr"><span>🔧</span><div><b>Projects &amp; custom instructions</b><small>Set Claude up for your own tasks</small></div><em>In the guide</em></div>
-      <div class="pr"><span>⚡</span><div><b>1,000+ ready-to-use prompts</b><small>Copy and use for any task</small></div><em>In the guide</em></div>
+      <div class="pr"><span>⚡</span><div><b>2,000+ ready-to-use prompts</b><small>Copy and use for any task</small></div><em>In the guide</em></div>
       <div class="pr lock"><span>📄</span><div><b>Advanced techniques for long documents</b><small>Contracts, research, reports</small></div><em>🔒</em></div>
       <div class="pr lock"><span>📄</span><div><b>Connecting Claude to your workflow</b><small>Automations and integrations</small></div><em>🔒</em></div>
       <p class="more">…and much more inside</p>
     </div>
-    <div class="center" style="margin-top:28px"><button class="btn" data-cta="checkout" data-block="peek">Start for $1 →</button></div>
+    <div class="center" style="margin-top:28px"><button class="btn" data-cta="checkout" data-block="peek">Start for $4.99 →</button></div>
   </div>
 </section>
 
@@ -575,8 +575,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <details><summary>Will the guide be out of date when a new model comes out?</summary><p>No. It teaches Claude as a platform, and we update it when new models arrive — updates are included, at no extra cost.</p></details>
     <details><summary>What are Artifacts?</summary><p>Separate pieces of content — code, documents, tables, visuals — that Claude creates in a side window, which you can edit and export.</p></details>
     <details><summary>How do I get access after paying?</summary><p>Instantly. After payment you confirm your email and everything appears in your Mindora Academy account.</p></details>
-    <details><summary>Is this a subscription?</summary><p>No. $1 is a one-time payment and everything stays yours forever. After checkout you can add a membership — it's optional.</p></details>
-    <details><summary>Is there a refund?</summary><p>Yes — see our <a href="/refund">refund policy.</a></p></details>
+    <details><summary>Is this a subscription?</summary><p>No. $4.99 is a one-time payment. After checkout we'll offer a membership with 40+ courses at a clear price, plus a few one-time add-ons at a discount: a prompt library, planners and an AI coach. Everything is optional — you can skip any offer. But these prices are only available right after checkout; later the add-ons cost more.</p></details>
+    <details><summary>Is there a refund?</summary><p>Yes — see our <a href="/refund">refund policy</a>.</p></details>
     <details><summary>Are you affiliated with Anthropic?</summary><p>No. Mindora Academy is an independent education provider. Claude is a product of Anthropic.</p></details>
     <div class="guar">
       <div>🛡️<b>Refund policy</b><span>Clear and simple</span></div>
@@ -591,8 +591,9 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="wrap">
     <div class="final">
       <h2>Become a Claude expert</h2>
-      <p>Just $1 — less than a coffee. Guide, prompts, templates and practical lessons, yours forever.</p>
-      <button class="btn" data-cta="checkout" data-block="final">Start for $1</button>
+      <p>Just $4.99 — less than a coffee. Guide, prompts, templates and practical lessons, yours forever.</p>
+      <button class="btn" data-cta="checkout" data-block="final">Start for $4.99</button>
+      
     </div>
   </div>
 </section>
@@ -613,8 +614,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- STICKY BAR -->
 <div class="sticky">
   <div class="wrap">
-    <p>Claude AI Guide + prompts + lessons<b>$1 one-time</b></p>
-    <div class="stk-r"><button class="btn" data-cta="checkout" data-block="sticky">Start for $1</button></div>
+    <p>Claude AI Guide + prompts + lessons<b>$4.99</b></p>
+    <div class="stk-r"><button class="btn" data-cta="checkout" data-block="sticky">Start for $4.99</button></div>
   </div>
 </div>
 
@@ -624,8 +625,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <button class="close" data-close aria-label="Close">×</button>
     <div class="gift">🎁</div>
     <h3 id="exit-title">Wait — here's a free bonus</h3>
-    <p>Start today and we'll add our <b>50 Claude prompts for work</b> pack, free. Same $1.</p>
-    <button class="btn full" data-cta="checkout" data-block="exit" data-bonus="1">Claim my bonus — start for $1</button>
+    <p>Start today and we'll add our <b>50 Claude prompts for work</b> pack, free. Same $4.99.</p>
+    <button class="btn full" data-cta="checkout" data-block="exit" data-bonus="1">Claim my bonus — start for $4.99</button>
     <button class="skip" data-close>No thanks, I'll leave</button>
   </div>
 </div>
@@ -639,7 +640,7 @@ async function goCheckout(btn){
   btn.disabled = true;
   const payload = { variant: v || 'default', kit: (window.FUNNEL && FUNNEL.kit) || 'guide', block: btn.dataset.block, exit_bonus: btn.dataset.bonus === '1', utm: location.search, lang: (window.MindoraI18n && MindoraI18n.lang) || 'en' };
   try {
-    // DEV: POST /api/checkout → Stripe Checkout Session на $1 (customer_creation: 'always',
+    // DEV: POST /api/checkout → Stripe Checkout Session на $4.99 (customer_creation: 'always',
     //      payment_intent_data.setup_future_usage: 'off_session') → { url }
     const r = await fetch('/api/checkout', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
     const d = await r.json(); if (!r.ok) throw new Error();
@@ -650,24 +651,30 @@ async function goCheckout(btn){
   }
 }
 document.querySelectorAll('[data-cta="checkout"]').forEach(b => b.addEventListener('click', () => goCheckout(b)));
+
 /* возврат кнопкой «Назад» из bfcache (например, со Stripe): кнопка осталась заблокированной */
 addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('[data-cta="checkout"]').forEach(b => { b.disabled = false; }); });
 
-/* Exit-intent: десктоп — курсор к верхнему краю после прокрутки; мобайл — 35 с на странице после 50% скролла. 1 раз за сессию. */
+/* Бонус-поп-ап: не сразу. Показываем, когда человек (1) проскроллил половину страницы, но не раньше 10 с на странице,
+   или (2) 30 с ничего не делает (нет скролла, кликов, касаний, клавиш). 1 раз за сессию. */
 const modal = document.getElementById('exit');
 const seen = () => { try { return sessionStorage.getItem('exit_seen'); } catch(e) { return window._exitSeen; } };
 const mark = () => { try { sessionStorage.setItem('exit_seen','1'); } catch(e) { window._exitSeen = 1; } };
-function openExit(){ if (seen()) return; mark(); modal.classList.add('open'); }
-/* десктоп-попап только после того, как человек прокрутил страницу: курсор у верхнего края на загрузке (адресная строка, полноэкранный режим) не считается уходом */
-let scrolledDown = false;
-addEventListener('scroll', () => { if (scrollY > 400) scrolledDown = true; }, {passive:true});
-document.addEventListener('mouseout', e => { if (scrolledDown && !e.relatedTarget && e.clientY < 10) openExit(); });
-let half = false;
-addEventListener('scroll', () => { if (!half && scrollY > document.body.scrollHeight / 2) { half = true; setTimeout(openExit, 35000); } }, {passive:true});
+function openExit(){ if (seen() || modal.classList.contains('open')) return; mark(); modal.classList.add('open'); clearTimeout(idleT); }
+const t0 = Date.now(), MIN_MS = 10000, IDLE_MS = 30000;
+let idleT = setTimeout(openExit, IDLE_MS), scrolledHalf = false;
+const resetIdle = () => { clearTimeout(idleT); if (!seen()) idleT = setTimeout(openExit, IDLE_MS); };
+['click','keydown','touchstart','mousemove'].forEach(ev => addEventListener(ev, resetIdle, {passive:true}));
+addEventListener('scroll', () => {
+  resetIdle();
+  if (!scrolledHalf && scrollY + innerHeight > document.documentElement.scrollHeight / 2) {
+    scrolledHalf = true; setTimeout(openExit, Math.max(0, MIN_MS - (Date.now() - t0)));
+  }
+}, {passive:true});
 if (new URLSearchParams(location.search).get('cancelled') === '1') openExit(); // cancel_url из Stripe
 modal.addEventListener('click', e => { if (e.target === modal || e.target.hasAttribute('data-close')) modal.classList.remove('open'); });
 addEventListener('keydown', e => { if (e.key === 'Escape') modal.classList.remove('open'); });
 </script>
-<script src="/funnel-assets/i18n.js?v=8"></script>
+<script src="/funnel-assets/i18n.js?v=15"></script>
 </body>
 </html>

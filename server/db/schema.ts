@@ -17,6 +17,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     name: text('name'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set on every sign-in: cancels the `/start` access emails and ends their one-click link. */
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   },
   (table) => [uniqueIndex('users_email_idx').on(table.email)],
 )
@@ -372,8 +374,10 @@ export const funnelActivationEmails = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
-    /** Funnel session id: one email per purchase, a repeated webhook delivery cannot queue a second. */
+    /** Funnel session id: a repeated webhook delivery cannot queue the same email of a purchase again. */
     sid: text('sid').notNull(),
+    /** 1 = first email of the purchase, 2 = the 24 h follow-up (`/start` only). */
+    seq: integer('seq').notNull().default(1),
     kit: text('kit').notNull(),
     flow: text('flow'),
     locale: text('locale').notNull().default('en'),
@@ -384,7 +388,7 @@ export const funnelActivationEmails = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('funnel_activation_emails_sid_idx').on(table.sid),
+    uniqueIndex('funnel_activation_emails_sid_seq_idx').on(table.sid, table.seq),
     index('funnel_activation_emails_send_idx').on(table.sendAt),
     index('funnel_activation_emails_user_idx').on(table.userId),
   ],

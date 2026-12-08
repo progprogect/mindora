@@ -163,7 +163,7 @@ let owned = []; try { owned = JSON.parse(get('mindora_owned') || '[]'); } catch(
 let kit = (window.FUNNEL && FUNNEL.kit) || 'guide'; /* DEV: сервер отдаёт FUNNEL.kit по заказу $1 */
 const KIT_TEXT = {
   starter:'AI Starter Kit: 6 AI courses, 2,000+ prompts, templates',
-  guide:'Claude AI Guide Kit: guide, 1,000+ prompts, templates, 4 courses',
+  guide:'Claude AI Guide Kit: guide, 2,000+ prompts, templates, 4 courses',
   challenge:'Your personal 28-Day AI Plan',
   claudecert:'Your Claude AI Learning Plan: 7-day course + certificate'
 };
@@ -187,6 +187,6 @@ document.getElementById('start').onclick = async () => {
   window.mindoraGo(FUNNEL.dashboardUrl);
 };
 </script>
-<script src="/funnel-assets/i18n.js?v=9"></script>
+<script src="/funnel-assets/i18n.js?v=15"></script>
 </body>
 </html>

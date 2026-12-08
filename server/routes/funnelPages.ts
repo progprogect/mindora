@@ -13,6 +13,11 @@ import { findUserIdByEmail } from '../lib/subscription.js'
 import { fulfillKitCheckoutSession } from './stripeWebhook.js'
 import { withLocalePrefix, type AppLocale } from '../lib/localePath.js'
 import { isFunnelPriceVariant, kitPricing, pricePayload, type FunnelPriceVariant } from '../lib/funnelVariant.js'
+import { type FunnelUpsellProduct, resolveFunnelUpsell, START_UPSELL_COPY } from '../lib/funnelOffers.js'
+import { ownsOffer } from 'successwise-app/purchases'
+import { cancelActivationEmails, cancelFirstActivationEmail } from '../lib/funnelActivation.js'
+import { claimMagicLogin, verifyMagicToken } from '../lib/funnelMagic.js'
+import { createSession, setSessionCookie } from 'successwise-app/session'
 import {
   advanceFunnelSession,
   createFunnelSession,
@@ -30,6 +35,7 @@ import {
   signFunnelToken,
   stepFromUpsellQuery,
   stepIndex,
+  stepOrder,
   urlForFunnelStep,
   verifyFunnelToken,
 } from '../lib/funnelToken.js'
@@ -234,7 +240,7 @@ function serveAccountPage(
   if (previewAllowed(c)) {
     const flow = requestedFlow(c)
     const priceVariant = flow ? requestedPriceVariant(c) : undefined
-    const kit = (c.req.query('kit') as FunnelKit) || (flow ? 'starter' : 'guide')
+    const kit = (c.req.query('kit') as FunnelKit) || (flow && flow !== 'start' ? 'starter' : 'guide')
     const locale = funnelLocale(c)
     const previewExtras = extras(createFunnelSession({ kit, step: requested, flow, priceVariant }))
     const nextFromExtras =
@@ -315,8 +321,10 @@ funnelPageRoutes.get('/start', (c) => {
   const locale = getRequestLocale(c)
   const html = injectFunnel(loadPage('landing-guides.html'), {
     kit: 'guide',
+    flow: 'start',
     locale,
     preview: false,
+    ...pricePayload('offer'),
   })
   return htmlResponse(c, html)
 })
@@ -433,8 +441,43 @@ async function bindSessionToBuyer(
   sessionPatches.set(c.req.raw, patch)
 }
 
+/**
+ * `/start` access email. The GET only posts itself, so a mail scanner that opens links does not use up the sign-in.
+ */
+funnelPageRoutes.get('/account/magic', (c) => {
+  const token = c.req.query('token') ?? ''
+  const login = verifyMagicToken(token)
+  if (!login) return c.redirect(withLocalePrefix(funnelLocale(c), '/login'), 302)
+  const label = login.lang === 'ru' ? 'Войти в Mindora Academy' : 'Sign in to Mindora Academy'
+  const action = withLocalePrefix(login.lang, '/account/magic')
+  // `token` passed the signature check: base64url and one dot only.
+  return htmlResponse(
+    c,
+    `<!doctype html><html lang="${login.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Mindora Academy</title></head>
+<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh">
+<form method="post" action="${action}"><input type="hidden" name="token" value="${token}"><button style="font:inherit;padding:14px 24px">${label}</button></form>
+<script>document.forms[0].submit()</script></body></html>`,
+  )
+})
+
+funnelPageRoutes.post('/account/magic', async (c) => {
+  const body = await c.req.parseBody()
+  const login = verifyMagicToken(typeof body.token === 'string' ? body.token : undefined)
+  if (!login || !(await claimMagicLogin(login))) {
+    return c.redirect(withLocalePrefix(funnelLocale(c), '/login'), 303)
+  }
+  const session = await createSession(login.userId)
+  setSessionCookie(c, session.token, session.expiresAt)
+  await cancelActivationEmails(login.userId).catch((error) => console.error('[funnel] cancel emails failed', error))
+  return c.redirect(withLocalePrefix(login.lang, '/app/dashboard'), 303)
+})
+
 funnelPageRoutes.get('/account/verify', async (c) => {
   await fulfillCheckoutReturn(c)
+  const reached = readSession(c)?.session
+  if (reached?.flow === 'start' && !reached.recovery && !previewAllowed(c)) {
+    await cancelFirstActivationEmail(reached.sid).catch((error) => console.error('[funnel] cancel email failed', error))
+  }
   // The emailed activation link carries no name; take it from the account so the page does not ask for it again.
   const sessionForName = readSession(c)?.session
   let knownName = sessionForName?.name ?? ''
@@ -455,7 +498,7 @@ funnelPageRoutes.get('/account/membership', async (c) => {
   return serveAccountPage(
     c,
     (flow) =>
-      flow === 'sub_out_new'
+      flow === 'sub_out_new' || flow === 'start'
         ? 'membership-sub-out-new.html'
         : flow === 'sub_out'
           ? 'membership-sub-out.html'
@@ -468,6 +511,33 @@ funnelPageRoutes.get('/account/membership', async (c) => {
   )
 })
 
+const UPSELL_OF_STEP: Partial<Record<FunnelStep, FunnelUpsellProduct>> = {
+  upsell_prompts: 'prompt_library',
+  upsell_planners: 'planners_bundle',
+  upsell_coach: 'mindora_coach',
+}
+
+/** `/start`: an upsell the account already owns is not shown, the visitor goes straight to the next step. */
+async function skipOwnedUpsell(c: Context, requested: FunnelStep): Promise<Response | null> {
+  const session = previewAllowed(c) ? undefined : readSession(c)?.session
+  if (session?.flow !== 'start' || session.recovery || guardStep(c, session, requested)) return null
+  const product = UPSELL_OF_STEP[requested]
+  const offer = product ? resolveFunnelUpsell(product, 'offer', session.flow) : null
+  if (!offer) return null
+  try {
+    const userId = session.userId || (session.email ? await findUserIdByEmail(session.email) : null)
+    if (!userId || !(await ownsOffer(userId, offer.offerSlug))) return null
+  } catch (error) {
+    // The charge endpoint still refuses a second purchase; never block the page on this.
+    console.error('[funnel] upsell ownership check failed', error)
+    return null
+  }
+  const order = stepOrder(session.flow)
+  const next = order[order.indexOf(requested) + 1]!
+  const { session: moved } = bumpFunnelCookie(c, session, next)
+  return c.redirect(urlForFunnelStep(moved.step, moved.kit, funnelLocale(c, session)), 302)
+}
+
 funnelPageRoutes.get('/account/upsell', async (c) => {
   // Sub In lands here straight from Stripe (step=prompts&session_id=...): fulfil if the webhook is late.
   await fulfillCheckoutReturn(c)
@@ -477,7 +547,10 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
     return c.redirect(withLocalePrefix(funnelLocale(c), '/account/upsell?step=prompts'), 302)
   }
 
-  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
+  const skip = await skipOwnedUpsell(c, requested)
+  if (skip) return skip
+
+  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' || flow === 'start' ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
     const locale = funnelLocale(c, session)
     const next =
       requested === 'upsell_prompts'
@@ -487,7 +560,11 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
           : session.flow
             ? '/account/verify'
             : '/account/onboard'
-    return { nextUrl: withLocalePrefix(locale, next), kit: session.kit }
+    return {
+      nextUrl: withLocalePrefix(locale, next),
+      kit: session.kit,
+      ...(session.flow === 'start' ? { upsellCopy: START_UPSELL_COPY } : {}),
+    }
   })
 })
 
@@ -500,7 +577,7 @@ export async function maybeServeFunnelOnboard(c: Context, next: () => Promise<vo
 
   if (previewAllowed(c)) {
     const flow = requestedFlow(c)
-    const kit = (c.req.query('kit') as FunnelKit) || (flow ? 'starter' : 'guide')
+    const kit = (c.req.query('kit') as FunnelKit) || (flow && flow !== 'start' ? 'starter' : 'guide')
     const locale = funnelLocale(c)
     const html = injectFunnel(loadPage('onboard.html'), {
       token: 'PREVIEW',

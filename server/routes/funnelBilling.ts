@@ -13,12 +13,13 @@ import {
   funnelSubscribeIdempotencyKey,
   type FunnelUpsellOffer,
   membershipAmountCents,
-  NEW_FLOW_MEMBERSHIP_MAIN_CENTS,
+  ownPriceEnv,
   normalizeFunnelPlan,
   resolveFunnelUpsell,
   resolveMembershipPriceId,
 } from '../lib/funnelOffers.js'
 import { assertMembershipPrice } from '../lib/funnelCheckout.js'
+import { applyVerifiedEmail } from '../lib/funnelEmailChange.js'
 import { cancelActivationEmails } from '../lib/funnelActivation.js'
 import { scheduleTrialChargeReminder } from '../lib/funnelReminders.js'
 import {
@@ -344,12 +345,13 @@ funnelBillingRoutes.post('/funnel/subscribe', async (c) => {
     )
   }
 
-  if (ctx.session.flow === 'sub_out_new' && plan === 'main') {
-    // The $69 price comes from its own env var; refuse unless Stripe really holds an active $69 monthly USD price.
+  const ownPrice = ownPriceEnv(plan, ctx.session.flow)
+  if (ownPrice) {
+    // The flow has its own env var; refuse unless Stripe really holds an active monthly USD price of that amount.
     try {
-      await assertMembershipPrice(priceId, NEW_FLOW_MEMBERSHIP_MAIN_CENTS, 'STRIPE_MONTHLY_6900_PRICE_ID')
+      await assertMembershipPrice(priceId, membershipAmountCents(plan, ctx.session.flow), ownPrice)
     } catch (error) {
-      console.error('[funnel] subscribe refused: $69 price check failed', error)
+      console.error('[funnel] subscribe refused: membership price check failed', error)
       return c.json(
         { success: false, message: 'Membership price is not configured yet.', code: 'price_not_configured' },
         503,
@@ -608,6 +610,25 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
   }
 })
 
+const planSchema = z.object({
+  token: z.string().min(1),
+  minutes: z.coerce.number().refine((n) => n === 5 || n === 15 || n === 30),
+})
+
+/** `/start` onboarding: keep the chosen daily time as the account's pace (the platform's longest pace is 15 min). */
+funnelBillingRoutes.post('/account/plan', async (c) => {
+  const parsed = planSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json({ error: 'Invalid payload', code: 'invalid_payload' }, 400)
+  const session = verifyFunnelToken(parsed.data.token) || verifyFunnelToken(getCookie(c, FUNNEL_COOKIE))
+  // Other funnels have no such endpoint; the session carries a user id only after the account was verified.
+  if (session?.flow !== 'start' || session.recovery || (session.step !== 'onboard' && session.step !== 'done') || !session.userId) {
+    return c.json({ error: 'Not available', code: 'not_available' }, 404)
+  }
+  const pacePreference = parsed.data.minutes === 5 ? 'spark' : 'ignite'
+  await db.update(profiles).set({ pacePreference }).where(eq(profiles.userId, session.userId))
+  return c.json({ ok: true })
+})
+
 const bindSchema = z.object({
   token: z.string().min(1),
   advance: z.boolean().optional(),
@@ -631,16 +652,20 @@ funnelBillingRoutes.post('/funnel/bind', async (c) => {
     .limit(1)
   if (!row) return c.json({ error: 'Not signed in', code: 'unauthorized' }, 401)
 
+  // `/start`: the code may have confirmed another email than the paid one.
+  const userId = await applyVerifiedEmail(session, row.userId)
+  const [account] = userId === row.userId ? [row] : await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1)
+
   // Signed in with the emailed code: the account is activated, so the "finish signing in" email is not needed.
   try {
-    await cancelActivationEmails(row.userId)
+    await cancelActivationEmails(userId)
   } catch (error) {
     console.error('[funnel] cancel activation email failed', error)
   }
 
   bumpFunnelCookie(
     c,
-    { ...session, userId: row.userId, email: row.email, name: row.name ?? session.name },
+    { ...session, userId, email: account!.email, name: account!.name ?? session.name },
     // Activation is the last step of the "account last" flows (then onboard); elsewhere it is the first (then membership).
     parsed.data.advance ? (session.flow ? 'onboard' : 'membership') : session.step,
   )

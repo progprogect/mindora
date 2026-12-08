@@ -51,6 +51,22 @@ describe('funnel landings: every funnel keeps its own flow and kit price', () =>
   })
 })
 
+describe('/start (guide funnel)', () => {
+  it('serves flow start at $4.99 and the $69 / new-upsell pages', async () => {
+    const f = funnelJson(await page('/start'))
+    assert.equal(f.flow, 'start')
+    assert.equal(f.kit, 'guide')
+    assert.equal(f.price, '$4.99')
+    const membership = await page('/account/membership?preview=1&flow=start')
+    assert.ok(membership.includes('monthly_6900'))
+    assert.equal(funnelJson(membership).kit, 'guide')
+    const upsell = await page('/account/upsell?preview=1&flow=start&step=prompts')
+    assert.ok(upsell.includes("price:'17.97'"))
+    assert.deepEqual((funnelJson(upsell).upsellCopy as { was: unknown }).was, { coach: '59.95', prompts: '39.95', planners: '29.50' })
+    assert.equal(funnelJson(await page('/account/upsell?preview=1&flow=sub_out_new')).upsellCopy, undefined)
+  })
+})
+
 describe('account pages follow the flow of the session', () => {
   it('membership: sub_out_new -> $69 page, sub_out -> $49.99 page', async () => {
     const fresh = await page('/account/membership?preview=1&flow=sub_out_new')

@@ -11,7 +11,7 @@ import {
   publicOrigin,
 } from '../lib/funnelCheckout.js'
 import { FUNNEL_PRICE_VARIANTS } from '../lib/funnelVariant.js'
-import { flowCancelPath, flowFunnelSource, landingProduct, quizProduct, resolveLandingKit } from '../lib/funnelKits.js'
+import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct, quizProduct } from '../lib/funnelKits.js'
 import { ALREADY_SUBSCRIBED_ERROR, findBlockingSubscription } from '../lib/subscription.js'
 import { getStripe, isStripeConfigured } from '../lib/stripe.js'
 
@@ -35,7 +35,7 @@ const landingCheckoutSchema = z.object({
   variant: z.string().optional(),
   kit: z.string().optional(),
   /** Starter Kit Sub Out / Sub In (registration after the upsells). */
-  flow: z.enum(['sub_out', 'sub_in', 'sub_out_new']).optional(),
+  flow: z.enum(['sub_out', 'sub_in', 'sub_out_new', 'start']).optional(),
   /** Price variant of the Sub Out funnel (e.g. `offer`); the landing reads it from `window.FUNNEL.priceVariant`. */
   price_variant: z.enum(FUNNEL_PRICE_VARIANTS).optional(),
   name: z.string().trim().max(200).optional(),
@@ -137,11 +137,14 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 checkoutRoutes.post('/checkout', async (c) => {
   const parsed = landingCheckoutSchema.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.json({ error: 'Invalid payload' }, 400)
-  const flow = parsed.data.flow
-  // Only Sub Out (and its `sub_out_new` copy) has a price variant; Sub In and the old funnels always stay on $1.
-  const priceVariant = flow === 'sub_out' || flow === 'sub_out_new' ? parsed.data.price_variant : undefined
-  const kit = flow ? 'starter' : resolveLandingKit({ kit: parsed.data.kit, variant: parsed.data.variant })
-  if (!kit) return c.json({ error: 'Unknown funnel kit' }, 400)
+  const target = landingCheckoutTarget({
+    kit: parsed.data.kit,
+    variant: parsed.data.variant,
+    flow: parsed.data.flow,
+    priceVariant: parsed.data.price_variant,
+  })
+  if (!target) return c.json({ error: 'Unknown funnel kit' }, 400)
+  const { kit, flow, priceVariant } = target
   if (!isStripeConfigured()) return c.json({ error: STRIPE_UNAVAILABLE }, 503)
   const product = landingProduct(kit)
   const lang = parsed.data.lang

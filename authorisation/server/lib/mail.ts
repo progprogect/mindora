@@ -188,7 +188,7 @@ export type FunnelAccessEmail = {
   /** One-time-code sign-in page, signed link (valid 5 days). */
   link: string
   /** `activate`: left the funnel before activating. `access`: bought again but already has access. */
-  kind: 'activate' | 'access'
+  kind: 'activate' | 'access' | 'magic'
   locale?: MailLocale
   /** Amount of the second payment that will be refunded (`access`); defaults to the $1 kit. */
   amountCents?: number
@@ -215,7 +215,7 @@ export async function sendFunnelAccessEmail(input: FunnelAccessEmail): Promise<v
   const { error } = await resend.emails.send({
     from: env.AUTH_EMAIL,
     to: input.to,
-    subject: `${BRAND} — ${copy.subject}`,
+    subject: input.kind === 'magic' ? copy.subject : `${BRAND} — ${copy.subject}`,
     text: [copy.title, '', copy.body, '', copy.step, '', `${copy.cta}:`, input.link, '', copy.expires, '', `— ${locale === 'ru' ? 'Команда' : 'The'} ${BRAND}`].join('\n'),
     html: brandedEmailHtml({
       origin,
@@ -239,6 +239,26 @@ export async function sendFunnelAccessEmail(input: FunnelAccessEmail): Promise<v
 
 function funnelAccessCopy(kind: FunnelAccessEmail['kind'], locale: MailLocale, amountCents?: number) {
   const paid = amountCents && amountCents !== 100 ? formatUsd(amountCents) : '$1'
+  // `/start`: the link signs the buyer in at once.
+  if (kind === 'magic') {
+    return locale === 'ru'
+      ? {
+          subject: 'Ваш доступ готов — войти в Mindora Academy',
+          title: 'Ваш доступ готов',
+          body: 'Вы оплатили набор, но ещё не вошли в платформу. Всё купленное уже ждёт вас в аккаунте.',
+          step: 'Нажмите кнопку — вход выполнится сразу, без кода и пароля.',
+          cta: 'Войти в Mindora Academy',
+          expires: 'Ссылка действует 5 дней и перестаёт работать после первого входа в аккаунт.',
+        }
+      : {
+          subject: 'Your access is ready — sign in to Mindora Academy',
+          title: 'Your access is ready',
+          body: 'You paid for the kit but have not signed in yet. Everything you bought is already waiting in your account.',
+          step: 'Tap the button and you are in — no code, no password.',
+          cta: 'Sign in to Mindora Academy',
+          expires: 'This link is valid for 5 days and stops working after you sign in.',
+        }
+  }
   if (locale === 'ru') {
     return kind === 'access'
       ? {

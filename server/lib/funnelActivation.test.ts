@@ -56,4 +56,33 @@ describe('activation email queue', { skip: !enabled }, async () => {
     assert.ok(saved?.cancelledAt)
     assert.equal(saved?.sentAt, null)
   })
+
+  it('/start queues two emails, and a sign-in cancels them and ends the link', async () => {
+    const { claimMagicLogin } = await import('./funnelMagic.js')
+    const { cancelFirstActivationEmail } = await import('./funnelActivation.js')
+    const sid = `sid-start-${stamp}`
+    const input = { ...base, kit: 'guide', flow: 'start', sid }
+    await scheduleActivationEmail(input)
+    await scheduleActivationEmail(input)
+    const rows = () =>
+      db.select().from(funnelActivationEmails).where(eq(funnelActivationEmails.sid, sid)).then((r) => r.sort((a, b) => a.seq - b.seq))
+    const [first, second] = await rows()
+    assert.equal((await rows()).length, 2)
+    assert.equal(first!.createdAt.getTime(), second!.createdAt.getTime())
+    assert.equal(Math.round((second!.sendAt.getTime() - first!.sendAt.getTime()) / 60000), 24 * 60 - 15)
+
+    await cancelFirstActivationEmail(sid)
+    assert.ok((await rows())[0]!.cancelledAt)
+    assert.equal((await rows())[1]!.cancelledAt, null)
+
+    const login = { userId, iat: second!.createdAt.getTime(), lang: 'en' as const }
+    assert.equal(await claimMagicLogin(login), true)
+    assert.equal(await claimMagicLogin(login), false)
+
+    await db.update(funnelActivationEmails).set({ sendAt: new Date(0) }).where(eq(funnelActivationEmails.sid, sid))
+    await processDueActivationEmails()
+    const after = (await rows())[1]!
+    assert.equal(after.sentAt, null)
+    assert.ok(after.cancelledAt)
+  })
 })

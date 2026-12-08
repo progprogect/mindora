@@ -20,8 +20,9 @@ export type KitCheckoutKey = FunnelKit
  * the flow only changes the step order, the landing URL and the Checkout shape.
  * - sub_out: $1 payment, Mindora Academy page, 3 upsells, account activation.
  * - sub_in:  one subscription Checkout ($1 kit + Academy trial), 3 upsells, account activation.
+ * - start:   `/start` (kit `guide`, not Starter Kit): $4.99 payment, then the same steps as sub_out.
  */
-export const FUNNEL_FLOWS = ['sub_out', 'sub_in', 'sub_out_new'] as const
+export const FUNNEL_FLOWS = ['sub_out', 'sub_in', 'sub_out_new', 'start'] as const
 export type FunnelFlow = (typeof FUNNEL_FLOWS)[number]
 
 /** Lifetime of the emailed "activate your account" link (decision: 5 days). */
@@ -42,6 +43,7 @@ const FLOW_STEPS: Record<FunnelFlow, readonly FunnelStep[]> = {
   sub_out: ['membership', 'upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
   // Full copy of sub_out with its own prices (landing /start-kit-sub-out-new-offer).
   sub_out_new: ['membership', 'upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
+  start: ['membership', 'upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
   sub_in: ['upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
 }
 
@@ -246,6 +248,7 @@ export function nextUrlAfter(
 
 /** Landing page of a flow (where an expired funnel session is sent back to). */
 export function flowLandingPath(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
+  if (flow === 'start') return '/start'
   if (flow === 'sub_out_new') return priceVariant ? `/start-kit-sub-out${variantSuffix(priceVariant)}` : '/start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? '/start-kit-sub-in' : '/start-kit-sub-out'}${variantSuffix(priceVariant)}`
 }

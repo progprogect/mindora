@@ -19,7 +19,7 @@ const LANDING_PRODUCTS: Record<'starter' | 'guide', KitProduct> = {
   guide: {
     name: 'Mindora Claude AI Guide Kit',
     description:
-      'Claude AI Guide · 1,000+ prompts · templates · 3 practical courses + gift course · lifetime access',
+      'Claude AI Guide · 2,000+ prompts · templates · 3 practical courses + gift course · lifetime access',
     cancelPath: '/start',
     funnelSource: 'start',
   },
@@ -76,8 +76,28 @@ export function resolveLandingKit(input: { kit?: string; variant?: string }): 's
   return null
 }
 
+/**
+ * What a landing Checkout sells. The guide landing (`/start`) is always flow `start` at $4.99; the other flows sell the
+ * Starter Kit, and only Sub Out and its copy have a price variant.
+ */
+export function landingCheckoutTarget(input: {
+  kit?: string
+  variant?: string
+  flow?: FunnelFlow
+  priceVariant?: FunnelPriceVariant
+}): { kit: 'starter' | 'guide'; flow?: FunnelFlow; priceVariant?: FunnelPriceVariant } | null {
+  const { flow } = input
+  const kit = flow ? (flow === 'start' ? 'guide' : 'starter') : resolveLandingKit(input)
+  if (!kit) return null
+  if (kit === 'guide') return { kit, flow: 'start', priceVariant: 'offer' }
+  const priceVariant = flow === 'sub_out' || flow === 'sub_out_new' ? input.priceVariant : undefined
+  return { kit, flow, priceVariant }
+}
+
 /** `profiles.funnelSource` / Stripe `metadata.funnel` of the account-last Starter Kit funnels (A/B reporting). */
 export function flowFunnelSource(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
+  // `/start` keeps the reporting source it had before it got a flow.
+  if (flow === 'start') return LANDING_PRODUCTS.guide.funnelSource
   // The `offer` price variant of the copy keeps the source of the running $4.99 ads.
   if (flow === 'sub_out_new') return priceVariant ? `start-kit-sub-out${variantSuffix(priceVariant)}` : 'start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? 'start-kit-sub-in' : 'start-kit-sub-out'}${variantSuffix(priceVariant)}`
@@ -85,6 +105,7 @@ export function flowFunnelSource(flow: FunnelFlow, priceVariant?: FunnelPriceVar
 
 /** Landing the Checkout `cancel_url` returns to. */
 export function flowCancelPath(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
+  if (flow === 'start') return LANDING_PRODUCTS.guide.cancelPath
   if (flow === 'sub_out_new') return priceVariant ? `/start-kit-sub-out${variantSuffix(priceVariant)}` : '/start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? '/start-kit-sub-in' : '/start-kit-sub-out'}${variantSuffix(priceVariant)}`
 }

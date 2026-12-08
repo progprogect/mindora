@@ -32,12 +32,12 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }
 
-/** Does this email already own the Starter Kit, or already have an active / trialing Academy subscription? */
-export async function findExistingAccess(email: string): Promise<ExistingAccess | null> {
+/** Does this email already own the kit being bought (Starter Kit unless `guide`), or already have an active / trialing Academy subscription? */
+export async function findExistingAccess(email: string, kit?: FunnelKit): Promise<ExistingAccess | null> {
   const userId = await findUserIdByEmail(normalizeEmail(email))
   if (!userId) return null
   const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId)).limit(1)
-  const hasKit = await hasSku(userId, 'kit-starter')
+  const hasKit = await hasSku(userId, kit === 'guide' ? 'kit-guide' : 'kit-starter')
   let hasSubscription = false
   if (profile?.stripeCustomerId) {
     try {

@@ -2,7 +2,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Context, MiddlewareHandler } from 'hono'
 import { and, eq, gt } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { sessions } from '../db/schema.js'
+import { sessions, users } from '../db/schema.js'
 import { loadEnv } from '../env.js'
 import { generateSessionToken, hmacHex } from './crypto.js'
 
@@ -40,6 +40,7 @@ export async function createSession(userId: string) {
     tokenHash: hmacHex(token),
     expiresAt,
   })
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId))
   return { token, expiresAt }
 }
 

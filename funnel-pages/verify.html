@@ -185,6 +185,10 @@ if (FUNNEL.accountLast) {
   document.querySelector('#s1 h1').textContent = 'Last step: activate your account';
   document.querySelector('#s1 .paid').textContent = '✓ All purchases confirmed';
   document.querySelector('#s1 .sub').textContent = 'Confirm your email — your AI Starter Kit, Mindora Academy and everything you added are waiting inside.';
+  if (FUNNEL.flow === 'start') {
+    document.querySelector('#s1 h1').textContent = 'Last step: create your account';
+    document.querySelector('#s1 .sub').textContent = 'Confirm your email — your Claude AI Guide Kit, Mindora Academy and everything you added are waiting inside.';
+  }
   if (FUNNEL.name) { $('name').value = FUNNEL.name; $('saveName').disabled = false; }
 }
 /* воронка 3 (квизы): имя уже известно из квиза — подставляем */
@@ -270,7 +274,7 @@ $('verify').onclick = async () => {
   }
   $('verify').textContent = 'Verify & continue';
   /* Sub Out / Sub In: имя уже введено на лендинге — второй раз не спрашиваем (если оно не подходит под проверку, покажем шаг с именем) */
-  if (FUNNEL.accountLast && FUNNEL.name && validName(FUNNEL.name)) { $('name').value = FUNNEL.name; return finishWithName(); }
+  if (FUNNEL.accountLast && FUNNEL.flow !== 'start' && FUNNEL.name && validName(FUNNEL.name)) { $('name').value = FUNNEL.name; return finishWithName(); }
   show(3);
 };
 const validName = v => /^[\p{L}][\p{L}' -]{0,39}$/u.test(v.trim());
@@ -294,6 +298,6 @@ $('resend').onclick = async () => {
 $('change').onclick = () => show(1);
 show(1);
 </script>
-<script src="/funnel-assets/i18n.js?v=9"></script>
+<script src="/funnel-assets/i18n.js?v=15"></script>
 </body>
 </html>
