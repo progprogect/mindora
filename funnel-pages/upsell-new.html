@@ -366,6 +366,14 @@ if (OWN) {
   pl.offer.h1 = OWN.plannersH1;
   pl.extra = OWN.plannersCompare.reduce((html, [from, to]) => html.replace(from, to), pl.extra);
   pl.why = pl.why.map(w => w.replace(...OWN.plannersEach));
+  /* квиз Claude: планеров в покупке нет, сравнение «купить N позже» убираем */
+  if (OWN.noCompare) pl.extra = pl.extra.slice(pl.extra.indexOf('<h2>'));
+  if (OWN.promptsH1) {
+    const pr = OFFERS.prompts;
+    pr.offer.h1 = OWN.promptsH1;
+    pr.lead = OWN.promptsLead;
+    pr.why = pr.why.map(w => w.replace('Your 2,000 starter prompts are included', OWN.promptsIncluded));
+  }
 }
 
 /* каждый шаг и даунсел всегда открываются сверху страницы */
@@ -526,6 +534,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElement
 if (openPopup) showPopup();
 </script>
 <script src="https://js.stripe.com/v3/"></script>
-<script src="/funnel-assets/i18n.js?v=15"></script>
+<script src="/funnel-assets/i18n.js?v=16"></script>
 </body>
 </html>

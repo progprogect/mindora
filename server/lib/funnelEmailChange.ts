@@ -6,12 +6,12 @@ import { funnelConsents, profiles, purchases, sessions, subscriptions, upsellEve
 import { sendExistingAccessEmail } from './funnelAccess.js'
 import { cancelActivationEmails } from './funnelActivation.js'
 import { ensureFunnelUser } from './funnelFulfillment.js'
-import type { FunnelSession } from './funnelToken.js'
+import { isEntryFlow, type FunnelSession } from './funnelToken.js'
 import { getStripe } from './stripe.js'
 import { findBlockingSubscription, findUserIdByEmail, linkStripeCustomer } from './subscription.js'
 
 /**
- * `/start`: the buyer confirmed (by code) another email than the one typed in Stripe, so they are signed in to another
+ * `/start` and the Claude quiz: the buyer confirmed (by code) another email than the one typed in Stripe, so they are signed in to another
  * account than the one that paid. Returns the account the funnel continues on.
  *
  * - Both accounts were created by this visit: the paid account takes the new email, the empty one is removed.
@@ -19,7 +19,7 @@ import { findBlockingSubscription, findUserIdByEmail, linkStripeCustomer } from 
  *   upsells) or cancelled (the new trial). Only Stripe objects carrying this funnel session id are touched.
  */
 export async function applyVerifiedEmail(session: FunnelSession, signedInId: string): Promise<string> {
-  if (session.flow !== 'start' || session.step === 'onboard' || session.step === 'done') return signedInId
+  if (!isEntryFlow(session.flow) || session.step === 'onboard' || session.step === 'done') return signedInId
   const paidId = session.userId || (session.email ? await findUserIdByEmail(session.email) : null)
   if (!paidId || paidId === signedInId) return signedInId
 
@@ -32,8 +32,8 @@ export async function applyVerifiedEmail(session: FunnelSession, signedInId: str
     (pi) => pi.status === 'succeeded' && (pi.metadata?.funnel_token_sid === session.sid || pi.metadata?.funnel_sid === session.sid),
   )
   const kitPayment = payments.find((pi) => pi.metadata?.funnel_token_sid === session.sid)
-  // No kit payment of this session, or the guide has already left the account: nothing to move.
-  if (!kitPayment || !(await hasSku(paidId, 'kit-guide'))) return signedInId
+  // No kit payment of this session, or the kit has already left the account: nothing to move.
+  if (!kitPayment || !(await hasSku(paidId, kitSkuOf(session)))) return signedInId
   const paidAt = new Date(kitPayment.created * 1000)
 
   const createdByThisVisit = paid.user.createdAt >= paidAt && !paid.user.lastLoginAt && signedIn.user.createdAt >= paidAt
@@ -47,6 +47,8 @@ export async function applyVerifiedEmail(session: FunnelSession, signedInId: str
   await moveFunnelPurchases({ session, paidId, signedIn, customerId, payments, kitPayment, paidAt })
   return signedInId
 }
+
+const kitSkuOf = (session: FunnelSession) => (session.kit === 'claudecert' ? 'kit-claudecert' : 'kit-guide')
 
 async function account(userId: string) {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
@@ -102,7 +104,7 @@ async function moveFunnelPurchases(input: {
   )
   const ownCustomer = signedIn.profile?.stripeCustomerId
   const alreadySubscribed = Boolean(ownCustomer && (await findBlockingSubscription(ownCustomer)))
-  const alreadyHasGuide = await hasSku(toId, 'kit-guide')
+  const alreadyHasKit = await hasSku(toId, kitSkuOf(session))
   const upsells = payments.filter((pi) => pi.id !== kitPayment.id && pi.metadata?.offerSlug)
   const owned: Stripe.PaymentIntent[] = []
   const moved: Stripe.PaymentIntent[] = []
@@ -113,7 +115,7 @@ async function moveFunnelPurchases(input: {
       await stripe.subscriptions.cancel(sub.id, undefined, { idempotencyKey: `email_change_cancel_${sub.id}` })
     }
   }
-  if (alreadyHasGuide) await refund(kitPayment)
+  if (alreadyHasKit) await refund(kitPayment)
   for (const pi of owned) await refund(pi)
   // A later refund by support must revoke the offer from the account that now has it.
   for (const pi of moved) await stripe.paymentIntents.update(pi.id, { metadata: { userId: toId } })
@@ -145,17 +147,17 @@ async function moveFunnelPurchases(input: {
   })
 
   if (!alreadySubscribed) {
-    await ensureFunnelUser({ email, kit: 'guide', lang: session.lang, stripeCustomerId: customerId })
+    await ensureFunnelUser({ email, kit: session.kit, lang: session.lang, stripeCustomerId: customerId })
     if (newSubs[0]) await linkStripeCustomer(toId, customerId, newSubs[0])
   }
   await updateCustomerEmail(customerId, email)
   await cancelActivationEmails(paidId)
-  if (alreadyHasGuide) {
+  if (alreadyHasKit) {
     await sendExistingAccessEmail({
       email,
       access: { userId: toId, name: signedIn.profile?.name ?? '', hasKit: true, hasSubscription: alreadySubscribed },
-      kit: 'guide',
-      flow: 'start',
+      kit: session.kit,
+      flow: session.flow,
       lang: session.lang ?? 'en',
       amountCents: kitPayment.amount,
     })

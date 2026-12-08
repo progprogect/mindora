@@ -44,7 +44,7 @@ export default function ClaudeBenefitsScreen({ answers, onContinue }: ClaudeBene
 
       <div
         className="relative mb-6 animate-fade-up overflow-hidden rounded-2xl"
-        style={{ background: 'linear-gradient(135deg, hsl(var(--sw-blue)) 0%, hsl(221 83% 38%) 100%)' }}
+        style={{ background: 'linear-gradient(135deg, hsl(var(--sw-blue)) 0%, var(--claude-blue-deep, hsl(221 83% 38%)) 100%)' }}
       >
         <div className="px-6 py-8">
           <div className="mb-6 flex items-center gap-3">

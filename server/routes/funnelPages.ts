@@ -13,7 +13,7 @@ import { findUserIdByEmail } from '../lib/subscription.js'
 import { fulfillKitCheckoutSession } from './stripeWebhook.js'
 import { withLocalePrefix, type AppLocale } from '../lib/localePath.js'
 import { isFunnelPriceVariant, kitPricing, pricePayload, type FunnelPriceVariant } from '../lib/funnelVariant.js'
-import { type FunnelUpsellProduct, resolveFunnelUpsell, START_UPSELL_COPY } from '../lib/funnelOffers.js'
+import { type FunnelUpsellProduct, resolveFunnelUpsell, START_UPSELL_COPY, CLAUDE_CERT_UPSELL_COPY } from '../lib/funnelOffers.js'
 import { ownsOffer } from 'successwise-app/purchases'
 import { cancelActivationEmails, cancelFirstActivationEmail } from '../lib/funnelActivation.js'
 import { claimMagicLogin, verifyMagicToken } from '../lib/funnelMagic.js'
@@ -25,6 +25,7 @@ import {
   FUNNEL_TTL_MS,
   flowLandingPath,
   flowProgress,
+  isEntryFlow,
   isFunnelFlow,
   isFunnelKit,
   type FunnelFlow,
@@ -63,8 +64,23 @@ function cookieOpts() {
   }
 }
 
+/**
+ * Outlives the 2-hour funnel session so an expired Claude quiz buyer goes back to the quiz, not to `/start`.
+ * It only picks that redirect: it carries no identity and unlocks nothing.
+ */
+const FLOW_HINT_COOKIE = 'mindora_funnel_flow'
+const FLOW_HINT_MAX_AGE = 30 * 24 * 60 * 60
+
 export function setFunnelCookie(c: Context, token: string) {
   setCookie(c, FUNNEL_COOKIE, token, cookieOpts())
+  const flow = verifyFunnelToken(token)?.flow
+  if (flow === 'claude_cert') setCookie(c, FLOW_HINT_COOKIE, flow, { ...cookieOpts(), maxAge: FLOW_HINT_MAX_AGE })
+  // The visitor moved on to another funnel: forget the quiz.
+  else if (getCookie(c, FLOW_HINT_COOKIE)) deleteCookie(c, FLOW_HINT_COOKIE, cookieOpts())
+}
+
+function hintedFlow(c: Context): FunnelFlow | undefined {
+  return getCookie(c, FLOW_HINT_COOKIE) === 'claude_cert' ? 'claude_cert' : undefined
 }
 
 export function clearFunnelCookie(c: Context) {
@@ -213,6 +229,11 @@ function requestedPriceVariant(c: Context): FunnelPriceVariant | undefined {
   return isFunnelPriceVariant(raw) ? raw : undefined
 }
 
+function previewKit(flow: FunnelFlow | undefined): FunnelKit {
+  if (flow === 'claude_cert') return 'claudecert'
+  return flow && flow !== 'start' ? 'starter' : 'guide'
+}
+
 /** Requested page step vs session progress — skip already finished steps. */
 function guardStep(c: Context, session: FunnelSession, requested: FunnelStep): Response | null {
   if (session.step === 'done') {
@@ -240,7 +261,7 @@ function serveAccountPage(
   if (previewAllowed(c)) {
     const flow = requestedFlow(c)
     const priceVariant = flow ? requestedPriceVariant(c) : undefined
-    const kit = (c.req.query('kit') as FunnelKit) || (flow && flow !== 'start' ? 'starter' : 'guide')
+    const kit = (c.req.query('kit') as FunnelKit) || previewKit(flow)
     const locale = funnelLocale(c)
     const previewExtras = extras(createFunnelSession({ kit, step: requested, flow, priceVariant }))
     const nextFromExtras =
@@ -265,7 +286,7 @@ function serveAccountPage(
   }
 
   const found = readSession(c)
-  if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c))), 302)
+  if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c) ?? hintedFlow(c))), 302)
 
   const session = syncSessionLang(c, found.session)
   const blocked = guardStep(c, session, requested)
@@ -475,7 +496,7 @@ funnelPageRoutes.post('/account/magic', async (c) => {
 funnelPageRoutes.get('/account/verify', async (c) => {
   await fulfillCheckoutReturn(c)
   const reached = readSession(c)?.session
-  if (reached?.flow === 'start' && !reached.recovery && !previewAllowed(c)) {
+  if (isEntryFlow(reached?.flow) && reached && !reached.recovery && !previewAllowed(c)) {
     await cancelFirstActivationEmail(reached.sid).catch((error) => console.error('[funnel] cancel email failed', error))
   }
   // The emailed activation link carries no name; take it from the account so the page does not ask for it again.
@@ -498,7 +519,7 @@ funnelPageRoutes.get('/account/membership', async (c) => {
   return serveAccountPage(
     c,
     (flow) =>
-      flow === 'sub_out_new' || flow === 'start'
+      flow === 'sub_out_new' || isEntryFlow(flow)
         ? 'membership-sub-out-new.html'
         : flow === 'sub_out'
           ? 'membership-sub-out.html'
@@ -517,10 +538,10 @@ const UPSELL_OF_STEP: Partial<Record<FunnelStep, FunnelUpsellProduct>> = {
   upsell_coach: 'mindora_coach',
 }
 
-/** `/start`: an upsell the account already owns is not shown, the visitor goes straight to the next step. */
+/** `/start` and the Claude quiz: an upsell the account already owns is not shown, the visitor goes straight to the next step. */
 async function skipOwnedUpsell(c: Context, requested: FunnelStep): Promise<Response | null> {
   const session = previewAllowed(c) ? undefined : readSession(c)?.session
-  if (session?.flow !== 'start' || session.recovery || guardStep(c, session, requested)) return null
+  if (!session || !isEntryFlow(session.flow) || session.recovery || guardStep(c, session, requested)) return null
   const product = UPSELL_OF_STEP[requested]
   const offer = product ? resolveFunnelUpsell(product, 'offer', session.flow) : null
   if (!offer) return null
@@ -550,7 +571,7 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
   const skip = await skipOwnedUpsell(c, requested)
   if (skip) return skip
 
-  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' || flow === 'start' ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
+  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' || isEntryFlow(flow) ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
     const locale = funnelLocale(c, session)
     const next =
       requested === 'upsell_prompts'
@@ -564,6 +585,7 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
       nextUrl: withLocalePrefix(locale, next),
       kit: session.kit,
       ...(session.flow === 'start' ? { upsellCopy: START_UPSELL_COPY } : {}),
+      ...(session.flow === 'claude_cert' ? { upsellCopy: CLAUDE_CERT_UPSELL_COPY } : {}),
     }
   })
 })
@@ -577,7 +599,7 @@ export async function maybeServeFunnelOnboard(c: Context, next: () => Promise<vo
 
   if (previewAllowed(c)) {
     const flow = requestedFlow(c)
-    const kit = (c.req.query('kit') as FunnelKit) || (flow && flow !== 'start' ? 'starter' : 'guide')
+    const kit = (c.req.query('kit') as FunnelKit) || previewKit(flow)
     const locale = funnelLocale(c)
     const html = injectFunnel(loadPage('onboard.html'), {
       token: 'PREVIEW',

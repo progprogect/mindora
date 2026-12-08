@@ -25,7 +25,7 @@ const LANDING_PRODUCTS: Record<'starter' | 'guide', KitProduct> = {
   },
 }
 
-/** `-long` quiz variants: $1 one-time Checkout, no subscription (original quiz routes use trial-intent). */
+/** `-long` quiz variants: one-time Checkout (original quiz routes use trial-intent). The Claude one is $4.99, see below. */
 const QUIZ_PRODUCTS: Record<QuizKit, KitProduct> = {
   claudecert: {
     name: 'Mindora Claude AI Learning Plan',
@@ -44,6 +44,25 @@ const QUIZ_PRODUCTS: Record<QuizKit, KitProduct> = {
 }
 
 export type QuizKit = 'claudecert' | 'challenge'
+
+/** Stripe Checkout line of the $4.99 Claude quiz (client's text, EN / RU). */
+export function claudeCertProduct(lang: 'en' | 'ru') {
+  return {
+    ...QUIZ_PRODUCTS.claudecert,
+    ...(lang === 'ru'
+      ? {
+          name: 'Mindora: план по Claude AI + сертификат',
+          description:
+            'Личный план обучения Claude AI · пошаговые уроки для начинающих, 15 мин в день · практика для работы, документов, почты и творческих проектов · сертификат мастерства · промпты и шаблоны · доступ навсегда · разовый платёж',
+        }
+      : {
+          name: 'Mindora Claude AI Plan + Certificate',
+          description:
+            'Personal Claude AI learning plan · step-by-step lessons for beginners, 15 min a day · practice for work, documents, email and creative projects · Certificate of Mastery · prompts & templates · lifetime access · one-time payment',
+        }),
+    image: '/funnel-assets/claude-certificate.jpg',
+  }
+}
 
 export function isQuizKit(value: unknown): value is QuizKit {
   return value === 'claudecert' || value === 'challenge'
@@ -98,6 +117,7 @@ export function landingCheckoutTarget(input: {
 export function flowFunnelSource(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
   // `/start` keeps the reporting source it had before it got a flow.
   if (flow === 'start') return LANDING_PRODUCTS.guide.funnelSource
+  if (flow === 'claude_cert') return QUIZ_PRODUCTS.claudecert.funnelSource
   // The `offer` price variant of the copy keeps the source of the running $4.99 ads.
   if (flow === 'sub_out_new') return priceVariant ? `start-kit-sub-out${variantSuffix(priceVariant)}` : 'start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? 'start-kit-sub-in' : 'start-kit-sub-out'}${variantSuffix(priceVariant)}`
@@ -106,6 +126,7 @@ export function flowFunnelSource(flow: FunnelFlow, priceVariant?: FunnelPriceVar
 /** Landing the Checkout `cancel_url` returns to. */
 export function flowCancelPath(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
   if (flow === 'start') return LANDING_PRODUCTS.guide.cancelPath
+  if (flow === 'claude_cert') return QUIZ_PRODUCTS.claudecert.cancelPath
   if (flow === 'sub_out_new') return priceVariant ? `/start-kit-sub-out${variantSuffix(priceVariant)}` : '/start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? '/start-kit-sub-in' : '/start-kit-sub-out'}${variantSuffix(priceVariant)}`
 }

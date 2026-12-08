@@ -107,7 +107,7 @@ export default function ClaudeProfileScreen({ name, profile, answers, onContinue
 
       <div
         className="mb-5 animate-fade-up rounded-2xl p-5"
-        style={{ background: 'linear-gradient(135deg, hsl(var(--sw-blue)) 0%, hsl(221 83% 38%) 100%)' }}
+        style={{ background: 'linear-gradient(135deg, hsl(var(--sw-blue)) 0%, var(--claude-blue-deep, hsl(221 83% 38%)) 100%)' }}
       >
         <div className="flex items-center gap-4">
           <div className="flex size-14 items-center justify-center rounded-2xl bg-white/20">

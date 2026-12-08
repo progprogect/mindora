@@ -4,11 +4,11 @@ import { db } from '../db/index.js'
 import { funnelActivationEmails, users } from '../db/schema.js'
 import { recoveryLink } from './funnelAccess.js'
 import { magicLink } from './funnelMagic.js'
-import { isFunnelFlow, isFunnelKit } from './funnelToken.js'
+import { isEntryFlow, isFunnelFlow, isFunnelKit } from './funnelToken.js'
 
 /** The visitor has this long after the Checkout to reach the platform before the link is emailed. */
 export const ACTIVATION_DELAY_MS = 10 * 60 * 1000
-/** `/start`: 15 minutes after payment, then 24 hours after payment. */
+/** `/start` and the Claude quiz: 15 minutes after payment, then 24 hours after payment. */
 export const START_EMAIL_DELAYS_MS = [15 * 60 * 1000, 24 * 60 * 60 * 1000]
 const POLL_INTERVAL_MS = 60 * 1000
 const MAX_ATTEMPTS = 3
@@ -24,7 +24,7 @@ export async function scheduleActivationEmail(input: {
   locale: 'en' | 'ru'
   delayMs?: number
 }): Promise<void> {
-  const delays = input.flow === 'start' ? START_EMAIL_DELAYS_MS : [input.delayMs ?? ACTIVATION_DELAY_MS]
+  const delays = isEntryFlow(input.flow) ? START_EMAIL_DELAYS_MS : [input.delayMs ?? ACTIVATION_DELAY_MS]
   await db
     .insert(funnelActivationEmails)
     .values(
@@ -110,7 +110,7 @@ export async function processDueActivationEmails(): Promise<number> {
     try {
       if (!isFunnelKit(row.kit)) throw new Error(`unknown kit ${row.kit}`)
       const queuedAt = new Date(row.created_at)
-      if (row.flow === 'start' && (await signedInSince(row.user_id, queuedAt))) {
+      if (isEntryFlow(row.flow) && (await signedInSince(row.user_id, queuedAt))) {
         await db
           .update(funnelActivationEmails)
           .set({ sentAt: null, cancelledAt: new Date() })
@@ -119,10 +119,10 @@ export async function processDueActivationEmails(): Promise<number> {
       }
       await sendFunnelAccessEmail({
         to: row.email,
-        kind: row.flow === 'start' ? 'magic' : 'activate',
+        kind: isEntryFlow(row.flow) ? 'magic' : 'activate',
         locale: lang,
         link:
-          row.flow === 'start'
+          isEntryFlow(row.flow)
             ? // Both emails of a purchase are queued together, so they carry the same link.
               magicLink({ userId: row.user_id, iat: queuedAt.getTime(), lang })
             : recoveryLink({

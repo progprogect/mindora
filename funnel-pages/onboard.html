@@ -167,6 +167,8 @@ const KIT_TEXT = {
   challenge:'Your personal 28-Day AI Plan',
   claudecert:'Your Claude AI Learning Plan: 7-day course + certificate'
 };
+/* квиз Claude за $4.99: в плане курс из 21 урока, а не «7 дней» */
+if (window.FUNNEL && FUNNEL.flow === 'claude_cert') KIT_TEXT.claudecert = 'Your Claude AI Learning Plan: Claude course + certificate';
 const all = [KIT_TEXT[kit] || KIT_TEXT.guide, ...owned];
 /* воронка 3 (квизы): первый урок — из купленного плана */
 if (kit === 'challenge' || kit === 'claudecert') {
@@ -187,6 +189,6 @@ document.getElementById('start').onclick = async () => {
   window.mindoraGo(FUNNEL.dashboardUrl);
 };
 </script>
-<script src="/funnel-assets/i18n.js?v=15"></script>
+<script src="/funnel-assets/i18n.js?v=16"></script>
 </body>
 </html>

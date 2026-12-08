@@ -1,3 +1,4 @@
+import { useClaudeOneoff } from '@/funnels/claude/oneoff/context'
 import { Check } from 'lucide-react'
 import AssetImage from '@/shared/components/AssetImage'
 import { claudeQuizUiCopy } from '@/funnels/claude/i18n/claudeQuizUiCopy'
@@ -12,6 +13,7 @@ export default function ClaudeCertificateScreen({ onContinue }: ClaudeCertificat
   const { locale } = useI18n()
   const copy = claudeQuizUiCopy(locale).certificate
 
+  const certificate = useClaudeOneoff() ? '/assets/claude-certificate.jpg' : '/assets/certificate.png'
   return (
     <div className="flex flex-1 flex-col animate-fade-up">
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center px-4 pt-6 pb-44">
@@ -24,7 +26,7 @@ export default function ClaudeCertificateScreen({ onContinue }: ClaudeCertificat
 
         <div className="mb-6 w-full max-w-sm overflow-hidden rounded-xl border border-sw-blue-border bg-sw-white p-2 shadow-lg">
           <AssetImage
-            src="/assets/certificate.png"
+            src={certificate}
             alt={copy.imageAlt}
             fallbackEmoji="🎓"
             className="h-auto w-full rounded-lg"

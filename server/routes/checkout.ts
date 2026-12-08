@@ -11,7 +11,7 @@ import {
   publicOrigin,
 } from '../lib/funnelCheckout.js'
 import { FUNNEL_PRICE_VARIANTS } from '../lib/funnelVariant.js'
-import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct, quizProduct } from '../lib/funnelKits.js'
+import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct, claudeCertProduct, quizProduct } from '../lib/funnelKits.js'
 import { ALREADY_SUBSCRIBED_ERROR, findBlockingSubscription } from '../lib/subscription.js'
 import { getStripe, isStripeConfigured } from '../lib/stripe.js'
 
@@ -207,7 +207,11 @@ checkoutRoutes.post('/quiz/checkout', async (c) => {
   if (!parsed.success) return c.json({ error: 'Invalid payload' }, 400)
   if (!isStripeConfigured()) return c.json({ error: STRIPE_UNAVAILABLE }, 503)
   const { quiz, lang } = parsed.data
-  const product = quizProduct(quiz)
+  // The Claude quiz is the $4.99 account-last funnel; the 28-day one stays at $1.
+  const flow = quiz === 'claudecert' ? ('claude_cert' as const) : undefined
+  const priceVariant = flow ? ('offer' as const) : undefined
+  const certProduct = flow ? claudeCertProduct(lang) : undefined
+  const product = certProduct ?? quizProduct(quiz)
   const email = parsed.data.email?.trim()
   const name = parsed.data.name?.trim()
   const quizSessionId = parsed.data.quiz_session_id?.trim()
@@ -218,6 +222,7 @@ checkoutRoutes.post('/quiz/checkout', async (c) => {
     lang,
     funnel: product.funnelSource,
   }
+  if (flow) Object.assign(metadata, { flow, price_variant: priceVariant })
   if (quizSessionId) metadata.quiz_session_id = quizSessionId
   if (name) metadata.name = name.slice(0, 200)
   appendUtmMetadata(metadata, parsed.data.utm)
@@ -228,7 +233,10 @@ checkoutRoutes.post('/quiz/checkout', async (c) => {
       productName: product.name,
       productDescription: product.description,
       lang,
+      productImage: certProduct?.image,
       cancelPath: product.cancelPath,
+      flow,
+      priceVariant,
       metadata,
       email: email || undefined,
       name: name || undefined,

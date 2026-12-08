@@ -24,6 +24,7 @@ import { cancelActivationEmails } from '../lib/funnelActivation.js'
 import { scheduleTrialChargeReminder } from '../lib/funnelReminders.js'
 import {
   FUNNEL_COOKIE,
+  isEntryFlow,
   type FunnelSession,
   type FunnelStep,
   urlForFunnelStep,
@@ -621,7 +622,7 @@ funnelBillingRoutes.post('/account/plan', async (c) => {
   if (!parsed.success) return c.json({ error: 'Invalid payload', code: 'invalid_payload' }, 400)
   const session = verifyFunnelToken(parsed.data.token) || verifyFunnelToken(getCookie(c, FUNNEL_COOKIE))
   // Other funnels have no such endpoint; the session carries a user id only after the account was verified.
-  if (session?.flow !== 'start' || session.recovery || (session.step !== 'onboard' && session.step !== 'done') || !session.userId) {
+  if (!session || !isEntryFlow(session.flow) || session.recovery || (session.step !== 'onboard' && session.step !== 'done') || !session.userId) {
     return c.json({ error: 'Not available', code: 'not_available' }, 404)
   }
   const pacePreference = parsed.data.minutes === 5 ? 'spark' : 'ignite'

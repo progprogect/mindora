@@ -37,7 +37,7 @@ export async function findExistingAccess(email: string, kit?: FunnelKit): Promis
   const userId = await findUserIdByEmail(normalizeEmail(email))
   if (!userId) return null
   const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId)).limit(1)
-  const hasKit = await hasSku(userId, kit === 'guide' ? 'kit-guide' : 'kit-starter')
+  const hasKit = await hasSku(userId, kit === 'guide' ? 'kit-guide' : kit === 'claudecert' ? 'kit-claudecert' : 'kit-starter')
   let hasSubscription = false
   if (profile?.stripeCustomerId) {
     try {

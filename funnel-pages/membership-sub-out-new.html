@@ -634,8 +634,8 @@ scrollTo(0,0); addEventListener('load', () => scrollTo(0,0)); addEventListener('
   };
   if (K[kit]) { set('.options .opt:first-child p', K[kit].opt); }
 })();
-/* /start (flow start): свой даунсел $39.99 и «No thanks» над галочкой согласия */
-if (FUNNEL.flow === 'start') {
+/* /start и квиз Claude (flow start / claude_cert): свой даунсел $39.99 и «No thanks» над галочкой согласия */
+if (FUNNEL.flow === 'start' || FUNNEL.flow === 'claude_cert') {
   document.querySelector('#downsell .t b').textContent = '$39.99/month';
   document.querySelector('#downsell [data-buy]').dataset.buy = 'monthly_3999';
   const no = document.querySelector('[data-decline]'), agreeBox = document.querySelector('.consent.agreebox');
@@ -720,6 +720,6 @@ document.getElementById('final-no').addEventListener('click', () => { window.min
 addEventListener('keydown', e => { if (e.key === 'Escape' && ds.classList.contains('open')) { window.mindoraGo(FUNNEL.nextUrl); } });
 </script>
 <script src="https://js.stripe.com/v3/"></script>
-<script src="/funnel-assets/i18n.js?v=15"></script>
+<script src="/funnel-assets/i18n.js?v=16"></script>
 </body>
 </html>

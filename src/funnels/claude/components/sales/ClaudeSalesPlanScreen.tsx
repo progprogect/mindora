@@ -7,8 +7,8 @@ import { trackEvent } from '@/shared/lib/tracking'
 import { useCheckoutOfferAction, useProductsList, useTrackCheckoutInitiated } from '@/shared/lib/backend'
 import AssetImage from '@/shared/components/AssetImage'
 import InlineTrialCheckout from '@/shared/components/InlineTrialCheckout'
-import QuizHostedCheckout from '@/shared/components/QuizHostedCheckout'
-import { CLAUDE_CHECKOUT_HIGHLIGHTS, claudeCheckoutHighlights } from '@/shared/lib/checkoutHighlights'
+import ClaudeCertPayment, { CERT_PAYMENT_COPY, useClaudeCertCheckout } from '@/funnels/claude/oneoff/ClaudeCertPayment'
+import { CLAUDE_CHECKOUT_HIGHLIGHTS } from '@/shared/lib/checkoutHighlights'
 import { moneyBackCopy } from '@/marketing/data/moneyBack'
 import { claudeSalesUiCopy } from '@/funnels/claude/i18n/claudeSalesUiCopy'
 import type { ClaudeLocale } from '@/funnels/claude/i18n/locale'
@@ -230,7 +230,13 @@ export default function ClaudeSalesPlanScreen({
   const { locale } = useI18n()
   const copy = claudeSalesUiCopy(locale).plan
   const enrolledTimes = Array.from({ length: 12 }, (_, i) => copy.minAgo(i + 1))
-  const { minutes, seconds, expired } = useCountdown(countdownStartSeconds())
+  const countdown = useCountdown(countdownStartSeconds())
+  const { minutes, seconds } = countdown
+  // The $4.99 page has no countdown: its price does not expire.
+  const oneoff = checkoutMode === 'oneoff'
+  const expired = !oneoff && countdown.expired
+  const certCopy = CERT_PAYMENT_COPY[locale === 'ru' ? 'ru' : 'en']
+  const certCheckout = useClaudeCertCheckout(FUNNEL, email, name)
   const checkoutAnchorRef = useRef<HTMLDivElement>(null)
 
   const products = useProductsList()
@@ -283,6 +289,7 @@ export default function ClaudeSalesPlanScreen({
   const levelLabel = skillKey ? copy.skillLabels[skillKey as keyof typeof copy.skillLabels] : undefined
 
   const scrollToCheckout = () => {
+    if (oneoff) return certCheckout.start()
     document.getElementById('checkout-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     checkoutAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -292,7 +299,7 @@ export default function ClaudeSalesPlanScreen({
       {/* Sticky offer header */}
       <div className="sticky top-0 z-50 border-b border-sw-grey-border bg-sw-white">
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-3 px-4">
-          <div className="flex flex-col items-start">
+          <div className={oneoff ? 'hidden' : 'flex flex-col items-start'}>
             <span className="mb-0.5 text-[10px] leading-none font-semibold tracking-wide text-sw-grey uppercase">
               {expired ? copy.offerEnded : copy.offerExpires}
             </span>
@@ -305,7 +312,7 @@ export default function ClaudeSalesPlanScreen({
               copy.refreshDeal
             ) : (
               <>
-                {copy.startForDollar} <span className="text-sw-blue">$1</span>
+                {oneoff ? certCopy.startFor : copy.startForDollar} <span className="text-sw-blue">{oneoff ? '$4.99' : '$1'}</span>
               </>
             )}
           </span>
@@ -321,9 +328,10 @@ export default function ClaudeSalesPlanScreen({
             <button
               type="button"
               onClick={scrollToCheckout}
-              className="rounded-full bg-sw-blue px-3 py-2 text-xs font-bold whitespace-nowrap text-sw-white transition-all hover:bg-sw-blue-hover active:scale-[0.97]"
+              disabled={oneoff && certCheckout.busy}
+              className="disabled:opacity-60 rounded-full bg-sw-blue px-3 py-2 text-xs font-bold whitespace-nowrap text-sw-white transition-all hover:bg-sw-blue-hover active:scale-[0.97]"
             >
-              {copy.getMyPlan}
+              {oneoff ? (certCheckout.busy ? '…' : certCopy.getPlan) : copy.getMyPlan}
             </button>
           )}
         </div>
@@ -335,7 +343,7 @@ export default function ClaudeSalesPlanScreen({
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-4 py-1.5 text-sm font-bold text-orange-600">
             🎁 {copy.specialDiscount}{' '}
             <span className="rounded-full bg-orange-500 px-2 py-0.5 text-xs font-extrabold text-white">
-              97% {locale === 'ru' ? 'скидка' : 'OFF'}
+              {oneoff ? certCopy.off : `97% ${locale === 'ru' ? 'скидка' : 'OFF'}`}
             </span>
           </div>
         ) : (
@@ -395,7 +403,7 @@ export default function ClaudeSalesPlanScreen({
       <div className="mx-auto max-w-lg px-4 pb-6">
         <div className="rounded-2xl border border-sw-blue-border bg-gradient-to-br from-sw-blue-light to-sw-white p-3 shadow-lg">
           <AssetImage
-            src="/assets/certificate.png"
+            src={oneoff ? '/assets/claude-certificate.jpg' : '/assets/certificate.png'}
             alt={copy.certAlt}
             fallbackEmoji="🎓"
             className="h-auto w-full rounded-xl"
@@ -410,14 +418,21 @@ export default function ClaudeSalesPlanScreen({
         <button
           type="button"
           onClick={scrollToCheckout}
-          className="w-full animate-pulse-cta rounded-full bg-sw-blue py-4 text-lg font-extrabold tracking-wide text-sw-white uppercase shadow-lg transition-all hover:bg-sw-blue-hover active:scale-[0.98]"
+          disabled={oneoff && certCheckout.busy}
+          className="disabled:opacity-60 w-full animate-pulse-cta rounded-full bg-sw-blue py-4 text-lg font-extrabold tracking-wide text-sw-white uppercase shadow-lg transition-all hover:bg-sw-blue-hover active:scale-[0.98]"
         >
-          {copy.getClaudePlan}
+          {oneoff && certCheckout.busy ? certCopy.redirecting : copy.getClaudePlan}
         </button>
       </div>
 
+      {oneoff ? (
+        <p className="px-4 pb-6 text-center text-sm text-sw-dark">
+          🔥 <b>{certCopy.people}</b> {certCopy.started}
+        </p>
+      ) : null}
+
       {/* Marquee */}
-      <div className="overflow-hidden pb-8">
+      <div className={oneoff ? 'hidden' : 'overflow-hidden pb-8'}>
         <p className="mb-3 px-4 text-center text-base font-bold text-sw-dark">
           {copy.marquee(copy.marqueeCount)}
         </p>
@@ -437,14 +452,8 @@ export default function ClaudeSalesPlanScreen({
       </div>
 
       <div id="checkout-anchor" ref={checkoutAnchorRef}>
-        {checkoutMode === 'oneoff' && email ? (
-          <QuizHostedCheckout
-            quiz="claudecert"
-            funnel={FUNNEL}
-            email={email}
-            name={name}
-            highlights={claudeCheckoutHighlights(locale)}
-          />
+        {oneoff && email ? (
+          <ClaudeCertPayment {...certCheckout} />
         ) : !expired && email && trialPlan ? (
           <InlineTrialCheckout
             email={email}

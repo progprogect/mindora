@@ -35,6 +35,8 @@ export async function createDollarCheckoutSession(input: {
   flow?: FunnelFlow
   /** Price variant of the Sub Out funnel (e.g. `offer` = $4.99); omitted for the original $1 funnel. */
   priceVariant?: FunnelPriceVariant
+  /** Public path of the product picture on the Checkout page. */
+  productImage?: string
 }): Promise<{ url: string; token: string; sessionId: string }> {
   const stripe = getStripe()
   const origin = publicOrigin(input.c)
@@ -77,6 +79,7 @@ export async function createDollarCheckoutSession(input: {
           product_data: {
             name: input.productName,
             description: input.productDescription,
+            ...(input.productImage ? { images: [`${origin}${input.productImage}`] } : {}),
           },
         },
       },

@@ -113,7 +113,7 @@ function Wheel({
               <path
                 d={wedgePath(center - segmentAngle / 2, center + segmentAngle / 2)}
                 style={{
-                  fill: segment.colorA ? 'hsl(var(--sw-blue-light))' : 'hsl(215 83% 90%)',
+                  fill: segment.colorA ? 'hsl(var(--sw-blue-light))' : 'var(--claude-wheel-alt, hsl(215 83% 90%))',
                   stroke: 'hsl(var(--sw-blue) / 0.25)',
                   strokeWidth: 1,
                 }}

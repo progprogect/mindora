@@ -36,8 +36,13 @@ import ClaudeSalesSocialProofScreen from '@/funnels/claude/components/sales/Clau
 import ClaudeSpinWheelScreen from '@/funnels/claude/components/sales/ClaudeSpinWheelScreen'
 import ClaudeSalesPlanScreen from '@/funnels/claude/components/sales/ClaudeSalesPlanScreen'
 
+import { ClaudeOneoffContext } from '@/funnels/claude/oneoff/context'
+import { useClaudeOneoffLook } from '@/funnels/claude/oneoff/useClaudeOneoffLook'
+
 const FUNNEL = 'claude-ai-certification'
 const SPIN_WHEEL_DISCOUNT_PERCENT = 97
+/** The `-long` quiz sells at $4.99. */
+const ONEOFF_DISCOUNT_PERCENT = 83
 
 /**
  * Port of `Ce()` — the Claude quiz state machine. Covers identity → 16
@@ -48,8 +53,19 @@ const SPIN_WHEEL_DISCOUNT_PERCENT = 97
  * docs/claude_ai_certification/implementation-plan.md.
  */
 export default function ClaudeQuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 'trial' | 'oneoff' }) {
+  return (
+    <ClaudeOneoffContext.Provider value={checkoutMode === 'oneoff'}>
+      <ClaudeQuiz checkoutMode={checkoutMode} />
+    </ClaudeOneoffContext.Provider>
+  )
+}
+
+function ClaudeQuiz({ checkoutMode }: { checkoutMode: 'trial' | 'oneoff' }) {
   const { locale } = useI18n()
   const navigate = useNavigate()
+  const oneoff = checkoutMode === 'oneoff'
+  const discount = oneoff ? ONEOFF_DISCOUNT_PERCENT : SPIN_WHEEL_DISCOUNT_PERCENT
+  useClaudeOneoffLook(oneoff, locale)
   const claudeQuizScreens = useMemo(() => getClaudeQuizScreens(locale), [locale])
   const [quizState, setQuizState] = useState<ClaudeQuizState>(() => loadClaudeQuizState())
   const [salesStep, setSalesStep] = useState<number>(() => loadClaudeSalesStep())
@@ -224,9 +240,9 @@ export default function ClaudeQuizPage({ checkoutMode = 'trial' }: { checkoutMod
         {salesStep === 4 && (
           <ClaudeSpinWheelScreen
             name={quizState.submittedName}
-            discountPercent={SPIN_WHEEL_DISCOUNT_PERCENT}
+            discountPercent={discount}
             onContinue={() => {
-              setPercentOff(SPIN_WHEEL_DISCOUNT_PERCENT)
+              setPercentOff(discount)
               // Persist the guaranteed win server-side (keyed by session) so it survives
               // refresh/back-nav — the pricing screen only *reads* the offer on mount.
               void setCheckoutOfferPercent(getCheckoutSessionKey(), SPIN_WHEEL_DISCOUNT_PERCENT)

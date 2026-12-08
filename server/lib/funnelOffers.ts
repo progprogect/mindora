@@ -1,4 +1,5 @@
 import { loadEnv } from '../env.js'
+import { isEntryFlow } from './funnelToken.js'
 import { isPlaceholderPrice } from './stripe.js'
 
 /** Membership plan — HTML (`monthly_*`) and plan-doc (`main` | `downsell`) both accepted. */
@@ -71,20 +72,20 @@ export function resolveMembershipPriceId(plan: FunnelPlan, flow?: string): strin
 
 export function membershipAmountCents(plan: FunnelPlan, flow?: string): number {
   if (usesNewPrices(flow) && plan === 'main') return NEW_FLOW_MEMBERSHIP_MAIN_CENTS
-  if (flow === 'start') return START_MEMBERSHIP_DOWNSELL_CENTS
+  if (isEntryFlow(flow)) return START_MEMBERSHIP_DOWNSELL_CENTS
   return plan === 'main' ? 4999 : 2999
 }
 
 /** Env var of a price that belongs to this flow alone; `null` = the shared membership prices. */
 export function ownPriceEnv(plan: FunnelPlan, flow?: string) {
   if (usesNewPrices(flow) && plan === 'main') return 'STRIPE_MONTHLY_6900_PRICE_ID' as const
-  if (flow === 'start') return 'STRIPE_MONTHLY_3999_PRICE_ID' as const
+  if (isEntryFlow(flow)) return 'STRIPE_MONTHLY_3999_PRICE_ID' as const
   return null
 }
 
-/** `start` shares the $69 membership and the upsell amounts of `sub_out_new`. */
+/** `start` and `claude_cert` share the $69 membership and the upsell amounts of `sub_out_new`. */
 function usesNewPrices(flow?: string): boolean {
-  return flow === NEW_FLOW || flow === 'start'
+  return flow === NEW_FLOW || isEntryFlow(flow)
 }
 
 export type FunnelUpsellState = 'offer' | 'downsell'
@@ -110,6 +111,19 @@ export const START_UPSELL_COPY = {
     ['for 4 planners', 'for 2 planners'],
   ],
   plannersEach: ['$3.95 each', '$2.95 each'],
+}
+
+/** The Claude quiz buyer gets no planner and no counted prompt pack, so the upsell texts must not claim either. */
+export const CLAUDE_CERT_UPSELL_COPY = {
+  was: START_UPSELL_COPY.was,
+  plannersH1: 'Add all 10 planners',
+  plannersCompare: [] as string[][],
+  plannersEach: START_UPSELL_COPY.plannersEach,
+  noCompare: true,
+  promptsH1: 'Add the full library: 28,000+ prompts',
+  promptsLead:
+    'The full library covers sales emails, content calendars, business plans, study notes, job applications — 28,000+ tested prompts you copy, paste and get results from in seconds.',
+  promptsIncluded: 'One payment, yours to keep',
 }
 
 /**

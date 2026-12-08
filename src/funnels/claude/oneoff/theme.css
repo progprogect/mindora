@@ -1,0 +1,19 @@
+/* $4.99 Claude quiz only: the class is set on <html> while that page is open. */
+html.claude-cert {
+  --sw-blue: 22 92% 53%;
+  --sw-blue-hover: 18 88% 46%;
+  --sw-blue-light: 28 100% 96%;
+  --sw-blue-border: 24 92% 80%;
+  --sw-gradient-start: 22 92% 53%;
+  --sw-gradient-end: 340 82% 58%;
+  --claude-quiz-bg: rgb(255, 246, 238);
+  --claude-blue-deep: hsl(16 85% 42%);
+  --claude-wheel-alt: rgb(255, 226, 205);
+  --font-sans: 'Manrope', system-ui, sans-serif;
+  --radius-2xl: 1.35rem;
+  --radius-xl: 1rem;
+}
+
+html.claude-cert body {
+  font-family: var(--font-sans);
+}
