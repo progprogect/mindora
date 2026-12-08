@@ -51,7 +51,9 @@ export async function createDollarCheckoutSession(input: {
   })
   const token = signFunnelToken(session)
   const returnPath = input.flow ? '/account/membership' : '/account/verify'
-  const verifyPath = withLocalePrefix(input.lang, `${returnPath}?token=${encodeURIComponent(token)}&session_id={CHECKOUT_SESSION_ID}`)
+  // A price variant ($4.99) is named in the address after payment: the GTM purchase trigger matches on it.
+  const priceParam = priceVariant ? `price=${kitPricing(priceVariant).value}&` : ''
+  const verifyPath = withLocalePrefix(input.lang, `${returnPath}?${priceParam}token=${encodeURIComponent(token)}&session_id={CHECKOUT_SESSION_ID}`)
   const successUrl = `${origin}${verifyPath}`
   const cancelSep = input.cancelPath.includes('?') ? '&' : '?'
   const cancelPath = withLocalePrefix(input.lang, input.cancelPath)
