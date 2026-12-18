@@ -18,6 +18,8 @@ import { resolveMembershipPriceId } from '../lib/funnelOffers.js'
 import { type FunnelFlow, isFunnelFlow, isKitCheckoutKey, type KitCheckoutKey } from '../lib/funnelToken.js'
 import { isInvoicePayment, isTrialFunnelPayment, stripeRefId } from '../lib/invoicePayment.js'
 import { getStripe, isPlaceholderPrice } from '../lib/stripe.js'
+import { GUIDE_FLOW } from '../lib/guideCart.js'
+import { fulfillGuideOrder } from '../lib/guideOrders.js'
 import { TRIAL_DAYS } from '../lib/trial.js'
 import {
   collapseDuplicateBlockingSubscriptions,
@@ -277,6 +279,12 @@ async function linkCustomerIfKnown(
 async function handleCheckoutSessionCompleted(object: Record<string, unknown>): Promise<void> {
   const metadata = (object.metadata as Record<string, string> | undefined) ?? {}
   const session = object as unknown as Stripe.Checkout.Session
+
+  // AI Creator Guides (`/alik-ai-creator`): one-time PDF purchase, no account; recorded and mailed on its own.
+  if (metadata.flow === GUIDE_FLOW) {
+    await fulfillGuideOrder(session)
+    return
+  }
 
   // Starter Kit Sub In pays in `subscription` mode ($1 kit invoice + trial subscription); every other kit, and
   // Sub Out, pays in `payment` mode. A subscription session is only ours when it carries a funnel flow.

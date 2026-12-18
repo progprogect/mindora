@@ -85,6 +85,13 @@
       "when": 1762572000000,
       "tag": "0011_start_magic_link",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1762658400000,
+      "tag": "0012_guide_orders",
+      "breakpoints": true
     }
   ]
 }

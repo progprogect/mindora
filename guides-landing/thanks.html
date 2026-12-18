@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-K8DLNQ3Q');</script>
+<script src="/alik-ai-creator/analytics.js"></script>
+<title>AI Creator Guides — Thank you</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- DEV NOTES: success_url после Stripe. Параметры: items=video,os,... & lang=ru|en|es|pt & total=...
+     PDF лежат в guides/<LANG>/<FILE>_<LANG>.pdf. Язык гайдов = язык, выбранный на лендинге.
+     Если Stripe отдаёт только client_reference_id, он имеет вид "<lang>_<id-id-id>" — страница понимает и его (?ref=...).
+     На боевом сайте отдавайте подписанные ссылки и дублируйте их письмом. Пиксель Purchase — здесь. -->
+<style>
+:root{--ink:#121214;--paper:#F5F0E8;--muted:#6B6660;--line:#E4DCD0;--or:#FF5A1F;--ok:#1E9E5A;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:48px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-right,0px))}
+.ok{width:64px;height:64px;border-radius:50%;background:#E3F5EB;color:var(--ok);display:grid;place-items:center;font-size:30px;font-weight:800;margin-bottom:16px}
+h1{font:800 clamp(24px,6vw,32px)/1.1 Unbounded,sans-serif;text-transform:uppercase;margin:0 0 8px}
+p{color:var(--muted);margin:0 0 22px}
+.lg{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;margin-bottom:16px}
+.list{display:grid;gap:10px}
+.it{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;flex-wrap:wrap}
+.it img{width:64px;height:48px;object-fit:cover;border-radius:8px}
+.it b{flex:1;min-width:140px}
+.it a{background:var(--ink);color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px}
+.it a:hover{background:var(--or)}
+.tot{display:flex;justify-content:space-between;font-weight:800;margin-top:16px}
+.note{margin-top:22px;background:#FFF1EA;border-radius:14px;padding:14px;font-size:14px;color:#7A3A1C}
+
+.mail{margin:0 0 18px;background:#fff;border:2px solid var(--or);border-radius:14px;padding:16px}
+.mail b{display:block;font-size:17px;margin-bottom:4px}
+.mail p{margin:0 0 10px;color:#3a2a20}
+.mail button{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:10px 14px;font:700 14px Inter,sans-serif;cursor:pointer}
+.mail button:disabled{opacity:.5;cursor:default}
+.back{display:inline-block;margin-top:22px;color:var(--or);font-weight:700}
+.empty{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:16px;color:var(--muted)}
+</style>
+<main>
+  <div class="ok">✓</div>
+  <h1 id="h"></h1>
+  <p id="sub"></p>
+  <div class="mail" id="mail" hidden><b id="mh"></b><p id="mp"></p><p id="ms"></p><button id="mr"></button> <span id="mok" style="font-size:13px;color:var(--ok)"></span></div>
+  <div class="lg" id="lg"></div>
+  <div class="list" id="list"></div>
+  <div class="tot"><span id="paid"></span><span id="tot"></span></div>
+  <div class="note" id="note"></div>
+  <a class="back" href="./" id="back"></a>
+</main>
+<script>
+{
+const FILES = { video:'AI_VIDEO_PRODUCTION', realism:'ULTIMATE_REALISM', cinematic:'CINEMATIC_IMAGERY', os:'AI_CREATOR_OS', toolkit:'AI_CREATOR_TOOLKIT' };
+const N = { video:'AI Video Production', realism:'Ultimate Realism', cinematic:'Cinematic Imagery', os:'AI Creator OS', toolkit:'AI Creator Toolkit' };
+const TX = {
+  ru:{mh:'Гайды отправлены на почту', mp:e=>`Мы отправили письмо со ссылками на <b>${e}</b>. Ссылки привязаны к заказу — сохрани письмо.`, ms:'Не видишь письмо через 5 минут? Проверь папки «Спам» и «Промоакции» и отметь письмо как «Не спам», чтобы ссылки работали.', mr:'Отправить письмо ещё раз', mok:'Отправили ещё раз ✓', h:'Оплата прошла', sub:'Твои гайды ниже — скачай их сейчас. Ссылки также отправлены тебе на почту.', lg:'Язык гайдов: Русский', dl:'Скачать PDF', paid:'Оплачено',
+      note:'С чего начать: открой первую страницу каждого гайда — там короткая инструкция. Все промпты внутри — на английском, их можно копировать как есть.', back:'← Вернуться к гайдам', nh:'Заказ не найден', none:'Покупки не найдены. Если оплата прошла, проверь почту (и папку «Спам») или напиши нам.'},
+  en:{mh:'Your guides have been emailed', mp:e=>`We sent an email with download links to <b>${e}</b>. The links are tied to your order — keep the email.`, ms:'No email after 5 minutes? Check your Spam and Promotions folders and mark the email as “Not spam”.', mr:'Send the email again', mok:'Sent again ✓', h:'Payment complete', sub:'Your guides are below — download them now. The links have also been sent to your email.', lg:'Guide language: English', dl:'Download PDF', paid:'Paid',
+      note:'Where to start: open the first page of each guide for a short walkthrough. All prompts inside are in English and can be copied as they are.', back:'← Back to the guides', nh:'Order not found', none:'No purchases found. If your payment went through, check your email or contact us.'},
+  es:{mh:'Te enviamos las guías por correo', mp:e=>`Enviamos un correo con los enlaces a <b>${e}</b>. Los enlaces están vinculados a tu pedido: guarda el correo.`, ms:'¿No ves el correo en 5 minutos? Revisa las carpetas de Spam y Promociones y marca el correo como «No es spam».', mr:'Enviar el correo de nuevo', mok:'Enviado de nuevo ✓', h:'Pago completado', sub:'Tus guías están abajo: descárgalas ahora. También te enviamos los enlaces por correo.', lg:'Idioma de las guías: Español', dl:'Descargar PDF', paid:'Pagado',
+      note:'Por dónde empezar: abre la primera página de cada guía, ahí tienes una breve explicación. Todos los prompts están en inglés: puedes copiarlos tal cual.', back:'← Volver a las guías', nh:'Pedido no encontrado', none:'No encontramos compras. Si el pago se realizó, revisa tu correo o escríbenos.'},
+  pt:{mh:'Enviamos os guias para o seu e-mail', mp:e=>`Enviamos um e-mail com os links para <b>${e}</b>. Os links estão vinculados ao seu pedido — guarde o e-mail.`, ms:'Não recebeu em 5 minutos? Confira as pastas Spam e Promoções e marque o e-mail como “Não é spam”.', mr:'Enviar o e-mail novamente', mok:'Enviado novamente ✓', h:'Pagamento concluído', sub:'Seus guias estão abaixo — baixe agora. Os links também foram enviados para o seu e-mail.', lg:'Idioma dos guias: Português', dl:'Baixar PDF', paid:'Pago',
+      note:'Por onde começar: abra a primeira página de cada guia, lá há uma explicação rápida. Todos os prompts estão em inglês: é só copiar e usar.', back:'← Voltar aos guias', nh:'Pedido não encontrado', none:'Nenhuma compra encontrada. Se o pagamento foi feito, confira seu e-mail ou fale com a gente.'}
+};
+const q = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id);
+let lang = q.get('lang');
+if (!TX[lang]) { try { lang = localStorage.getItem('gl_lang'); } catch (e) {} }
+if (!TX[lang]) lang = 'en';
+const show = on => document.querySelectorAll('.ok, #lg, .tot, #note').forEach(el => { el.style.display = on ? '' : 'none'; });
+
+// Until the server confirms a PAID order this page says nothing about a payment (no ✓, no "paid", no links).
+const sid = q.get('session_id');
+function notFound(){
+  const L0 = TX[lang];
+  document.documentElement.lang = lang; show(false);
+  $('h').textContent = L0.nh; $('sub').textContent = L0.none; $('back').textContent = L0.back;
+}
+if (sid) { document.documentElement.lang = lang; show(false); }   // waiting for the server: blank, no flash of "not found"
+else notFound();
+
+// Stripe returns ?session_id=... → the order comes from the server (/api/guides/order), PDFs from the protected /api/guides/download
+if (sid) {
+  fetch('/api/guides/order?session_id=' + encodeURIComponent(sid)).then(r => r.ok ? r.json() : null).then(o => {
+    if (!o) return notFound();
+    const L2 = TX[o.lang] || TX.en;
+    document.documentElement.lang = o.lang; show(true);
+    $('h').textContent = L2.h; $('sub').textContent = L2.sub; $('lg').textContent = L2.lg;
+    $('paid').textContent = L2.paid; $('note').textContent = L2.note; $('back').textContent = L2.back;
+    $('list').innerHTML = o.items.map(it => `<div class="it"><img src="img/${it.id}.jpg" alt=""><b>${N[it.id] || it.name}</b><a href="${it.url}">${L2.dl}</a></div>`).join('');
+    $('tot').textContent = '$' + o.total;
+    try { localStorage.removeItem('gl_cart'); } catch (e) {}
+    try {   // purchase event once per order (reopening the page does not repeat it)
+      const done = JSON.parse(localStorage.getItem('gl_purchased') || '[]');
+      if (window.GL && !done.includes(sid)) {
+        GL.track('purchase', { transaction_id: sid, value: o.total, currency: 'USD', lang: o.lang, items: o.items.map(i => i.id).join(',') });
+        window.dataLayer.push({ event: 'purchase', ecommerce: { transaction_id: sid, value: o.total, currency: 'USD', items: o.items.map(i => ({ item_id: i.id, item_name: i.name })) } });
+        localStorage.setItem('gl_purchased', JSON.stringify(done.concat(sid).slice(-50)));
+      }
+    } catch (e) {}
+    if (o.email) {   // «check your mail and spam» block
+      $('mail').hidden = false; $('mh').textContent = L2.mh; $('mp').innerHTML = L2.mp(o.email.replace(/[<>&]/g,'')); $('ms').textContent = L2.ms; $('mr').textContent = L2.mr;
+      $('mr').onclick = () => { $('mr').disabled = true;
+        fetch('/api/guides/resend', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ session_id: sid }) })
+          .then(r => { if (r.ok) $('mok').textContent = L2.mok; }).finally(() => setTimeout(() => { $('mr').disabled = false; }, 60000)); };
+    }
+  }).catch(() => notFound());
+}
+}
+</script>

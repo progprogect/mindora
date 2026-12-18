@@ -13,6 +13,7 @@ import { startTrialReminderPoller } from './lib/funnelReminders.js'
 import { checkoutRoutes } from './routes/checkout.js'
 import { funnelBillingRoutes } from './routes/funnelBilling.js'
 import { funnelPageRoutes, maybeServeFunnelOnboard } from './routes/funnelPages.js'
+import { guidePageRoutes, guideRoutes } from './routes/guides.js'
 import { healthRoutes } from './routes/health.js'
 import { leadRoutes } from './routes/leads.js'
 import { metaRoutes } from './routes/meta.js'
@@ -46,12 +47,15 @@ api.route('/', createLmsRoutes())
 api.route('/', leadRoutes)
 api.route('/', productRoutes)
 api.route('/', checkoutRoutes)
+api.route('/', guideRoutes)
 api.route('/', funnelBillingRoutes)
 api.route('/', metaRoutes)
 app.route('/api', api)
 
 // HTML funnels (inject window.FUNNEL) — before SPA catch-all.
 app.route('/', funnelPageRoutes)
+// AI Creator Guides landing (`/alik-ai-creator`) — before the SPA catch-all.
+app.route('/', guidePageRoutes)
 app.use('/account/onboard', maybeServeFunnelOnboard)
 
 function marketingDistPath(): string {

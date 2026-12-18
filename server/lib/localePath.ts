@@ -44,6 +44,8 @@ export function bypassesLocalePrefix(pathname: string): boolean {
   if (path === '/stripe' || path.startsWith('/stripe/')) return true
   if (path === '/assets' || path.startsWith('/assets/')) return true
   if (path === '/funnel-assets' || path.startsWith('/funnel-assets/')) return true
+  // AI Creator Guides landing: its own language switch (RU/EN/ES/PT), no /en|/ru URL prefix.
+  if (path === '/alik-ai-creator' || path.startsWith('/alik-ai-creator/')) return true
   if (path === '/dev/funnel-enter' || path.startsWith('/dev/funnel-enter/')) return true
   return false
 }

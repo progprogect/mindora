@@ -399,3 +399,25 @@ export const funnelAccessEmailLog = pgTable('funnel_access_email_log', {
   email: text('email').primaryKey(),
   lastSentAt: timestamp('last_sent_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/** AI Creator Guides (`/alik-ai-creator`): one row per paid Checkout Session; the row also guards the delivery email. */
+export const guideOrders = pgTable(
+  'guide_orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: text('session_id').notNull(),
+    email: text('email'),
+    lang: text('lang').notNull().default('en'),
+    /** Comma list of guide ids. */
+    items: text('items').notNull(),
+    amountCents: integer('amount_cents').notNull().default(0),
+    utm: jsonb('utm'),
+    /** Set while one delivery of the email is in flight; a concurrent webhook retry waits it out. */
+    mailClaimAt: timestamp('mail_claim_at', { withTimezone: true }),
+    mailSentAt: timestamp('mail_sent_at', { withTimezone: true }),
+    /** Last "send again" press, for the 60-second cooldown. */
+    resendAt: timestamp('resend_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('guide_orders_session_idx').on(table.sessionId)],
+)
