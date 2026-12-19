@@ -10,7 +10,7 @@ import {
   useElements,
   useStripe,
 } from '@stripe/react-stripe-js'
-import { getStripe, isStripeConfigured } from '@/shared/lib/stripeClient'
+import { getStripe, useStripeStatus } from '@/shared/lib/stripeClient'
 import { ALREADY_SUBSCRIBED_ERROR, useCreateTrialPaymentIntent } from '@/shared/lib/backend'
 import { clearLocalCheckoutCompleted, markLocalCheckoutCompleted } from '@/shared/lib/checkoutSession'
 import { defaultCheckoutHighlights } from '@/shared/lib/checkoutHighlights'
@@ -546,10 +546,11 @@ export default function InlineTrialCheckout({
   const [error, setError] = useState<string | null>(null)
   const [alreadyMember, setAlreadyMember] = useState(false)
   const createTrialPaymentIntent = useCreateTrialPaymentIntent()
+  const stripeStatus = useStripeStatus()
   const setupPath = returnPath ?? defaultSetupPath(funnel, locale)
 
   useEffect(() => {
-    if (!isStripeConfigured) return
+    if (stripeStatus === 'unavailable') return
     let cancelled = false
 
     createTrialPaymentIntent({ email, productId, funnel })
@@ -571,7 +572,7 @@ export default function InlineTrialCheckout({
     return () => {
       cancelled = true
     }
-  }, [createTrialPaymentIntent, email, productId, funnel])
+  }, [createTrialPaymentIntent, email, productId, funnel, stripeStatus === 'unavailable'])
 
   const handleSuccess = () => {
     markLocalCheckoutCompleted()
@@ -612,7 +613,7 @@ export default function InlineTrialCheckout({
     )
   }
 
-  if (!isStripeConfigured) {
+  if (stripeStatus === 'unavailable') {
     return wrap(<PaymentUnavailableNotice ui={ui} />)
   }
 

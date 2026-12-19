@@ -7,7 +7,7 @@ import { useI18n } from '../../../../authorisation/src/i18n/I18nProvider'
 import { ROUTES } from '@/marketing/data/nav'
 import { useCreateQuizPaymentIntent } from '@/shared/lib/backend'
 import { getCheckoutSessionKey } from '@/shared/lib/checkoutSession'
-import { getStripe, isStripeConfigured } from '@/shared/lib/stripeClient'
+import { getStripe, useStripeStatus } from '@/shared/lib/stripeClient'
 import { trackEvent } from '@/shared/lib/tracking'
 import { CERT_PAYMENT_COPY } from './ClaudeCertPayment'
 
@@ -44,6 +44,7 @@ const COPY = {
     close: 'Close',
     loading: 'Loading secure payment…',
     error: 'Something went wrong. Please try again.',
+    loadError: 'Could not load the secure payment form. Please reload the page and try again.',
     or: 'or',
     terms: 'Terms',
     privacy: 'Privacy',
@@ -71,6 +72,7 @@ const COPY = {
     close: 'Закрыть',
     loading: 'Загружаем безопасную оплату…',
     error: 'Не удалось выполнить оплату. Попробуйте ещё раз.',
+    loadError: 'Не удалось загрузить форму безопасной оплаты. Обновите страницу и попробуйте ещё раз.',
     or: 'или',
     terms: 'Условия',
     privacy: 'Конфиденциальность',
@@ -243,6 +245,7 @@ function CentPaymentModal({ payment }: { payment: CentPayment }) {
   const { locale } = useI18n()
   const copy = COPY[locale === 'ru' ? 'ru' : 'en']
   const { open, intent, failed, close } = payment
+  const stripeStatus = useStripeStatus()
 
   useEffect(() => {
     if (!open) return
@@ -277,11 +280,11 @@ function CentPaymentModal({ payment }: { payment: CentPayment }) {
           <b className="text-lg text-sw-dark">{copy.modalTitle}</b>
         </div>
         <div className="p-5">
-          {failed ? (
+          {failed || stripeStatus === 'unavailable' ? (
             <p role="alert" className="py-8 text-center text-sm font-medium text-red-600">
-              {copy.error}
+              {copy.loadError}
             </p>
-          ) : !intent || !isStripeConfigured ? (
+          ) : !intent || stripeStatus !== 'ready' ? (
             <p className="py-8 text-center text-sm text-sw-grey">{copy.loading}</p>
           ) : (
             <Elements
@@ -314,6 +317,7 @@ function PaymentWindow({ returnUrl, copy }: { returnUrl: string; copy: Copy }) {
   const [tab, setTab] = useState<'one' | 'card'>('one')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
 
   const pay = async (): Promise<void> => {
     if (!stripe || !elements) return
@@ -339,10 +343,20 @@ function PaymentWindow({ returnUrl, copy }: { returnUrl: string; copy: Copy }) {
   }
   const onExpressConfirm = (_event: StripeExpressCheckoutElementConfirmEvent) => void pay()
 
+  const onLoadError = () => setLoadFailed(true)
+
   const tabClass = (active: boolean) =>
     `flex h-12 flex-1 cursor-pointer items-center justify-center rounded-xl border-2 text-base font-extrabold ${
       active ? 'border-sw-blue bg-sw-blue-light text-sw-dark' : 'border-sw-grey-border bg-sw-white text-sw-grey'
     }`
+
+  if (loadFailed) {
+    return (
+      <p role="alert" className="py-8 text-center text-sm font-medium text-red-600">
+        {copy.loadError}
+      </p>
+    )
+  }
 
   return (
     <div>
@@ -358,6 +372,7 @@ function PaymentWindow({ returnUrl, copy }: { returnUrl: string; copy: Copy }) {
       <div className={tab === 'one' ? '' : 'hidden'}>
         <ExpressCheckoutElement
           onReady={onExpressReady}
+          onLoadError={onLoadError}
           onConfirm={onExpressConfirm}
           options={{
             paymentMethods: { applePay: 'always', googlePay: 'always', paypal: 'never', link: 'never', amazonPay: 'never' },
@@ -370,6 +385,7 @@ function PaymentWindow({ returnUrl, copy }: { returnUrl: string; copy: Copy }) {
       </div>
       <div className={tab === 'card' ? '' : 'hidden'}>
         <PaymentElement
+          onLoadError={onLoadError}
           options={{
             paymentMethodOrder: ['card'],
             wallets: { applePay: 'never', googlePay: 'never', link: 'never' },

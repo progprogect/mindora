@@ -96,3 +96,18 @@ describe('-long-cent: PaymentIntent of the on-page payment window', () => {
     assert.equal(session.payment_status, 'paid')
   })
 })
+
+describe('resolvePublishableKey', () => {
+  it('accepts a key of the same mode as the secret key', async () => {
+    const { resolvePublishableKey } = await import('./stripe.js')
+    assert.deepEqual(resolvePublishableKey('sk_live_x', 'pk_live_y'), { ok: true, key: 'pk_live_y' })
+    assert.deepEqual(resolvePublishableKey('sk_test_x', 'pk_test_y'), { ok: true, key: 'pk_test_y' })
+  })
+
+  it('rejects a missing key and a key of the other mode', async () => {
+    const { resolvePublishableKey } = await import('./stripe.js')
+    assert.deepEqual(resolvePublishableKey('sk_live_x', ''), { ok: false, reason: 'missing' })
+    assert.deepEqual(resolvePublishableKey('sk_live_x', 'pk_test_y'), { ok: false, reason: 'mode_mismatch' })
+    assert.deepEqual(resolvePublishableKey('sk_test_x', 'pk_live_y'), { ok: false, reason: 'mode_mismatch' })
+  })
+})

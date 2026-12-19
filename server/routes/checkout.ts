@@ -15,7 +15,8 @@ import { createCentPaymentIntent } from '../lib/centPayment.js'
 import { FUNNEL_PRICE_VARIANTS } from '../lib/funnelVariant.js'
 import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct, claudeCertProduct, quizProduct } from '../lib/funnelKits.js'
 import { ALREADY_SUBSCRIBED_ERROR, findBlockingSubscription } from '../lib/subscription.js'
-import { getStripe, isStripeConfigured } from '../lib/stripe.js'
+import { getStripe, isStripeConfigured, resolvePublishableKey } from '../lib/stripe.js'
+import { loadEnv } from '../env.js'
 
 const STRIPE_UNAVAILABLE = 'Payment is unavailable: Stripe is not configured.'
 
@@ -78,6 +79,18 @@ async function findOrCreateCustomer(email: string, funnel: string, productId: st
 }
 
 export const checkoutRoutes = new Hono()
+
+/** Publishable key for Stripe.js, read at runtime so it always matches the server's secret key. */
+checkoutRoutes.get('/stripe/config', (c) => {
+  const env = loadEnv()
+  const result = resolvePublishableKey(env.STRIPE_SECRET_KEY, env.STRIPE_PUBLISHABLE_KEY || process.env.VITE_STRIPE_PUBLISHABLE_KEY || '')
+  c.header('Cache-Control', 'no-store')
+  if (!result.ok) {
+    console.error(`[stripe] /stripe/config: ${result.reason} (set STRIPE_PUBLISHABLE_KEY to the pk_ key of the same mode as STRIPE_SECRET_KEY)`)
+    return c.json({ error: STRIPE_UNAVAILABLE }, 503)
+  }
+  return c.json({ publishableKey: result.key })
+})
 
 checkoutRoutes.post('/checkout/offer', async (c) => {
   const parsed = sessionSchema.safeParse(await c.req.json())
