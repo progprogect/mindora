@@ -630,6 +630,19 @@ img[data-hi]{cursor:zoom-in}
 .shp s{color:var(--dim);margin-left:6px}
 .shp small{display:block;font-size:12px;color:var(--dim)}
 .shfoot .btn{margin-left:auto;height:50px}
+
+.shok{flex:1;display:flex;align-items:center;gap:14px;min-width:0}
+.shok[hidden]{display:none}
+.shnote{flex:1 1 180px;min-width:0}.shnote b{display:block;color:var(--or);font-weight:800;font-size:15px}
+.shnote span{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
+.shnote button{background:none;border:0;padding:0;color:var(--dim);text-decoration:underline;font:inherit;font-size:12.5px;cursor:pointer;margin-left:4px}
+.shbtns{display:flex;gap:10px;margin-left:auto;flex:none}.shbtns .btn{margin-left:0}
+.shfoot .btn.ghost{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line2);color:var(--tx)}
+.shfoot .btn.ghost:hover{box-shadow:inset 0 0 0 1.5px var(--or)}
+.shpre{display:flex;gap:10px;margin-left:auto}.shpre .btn{margin-left:0}
+.shfoot.added .shp,.shfoot.added .shpre{display:none}
+@media(max-width:700px){.shfoot:not(.added){flex-wrap:wrap;gap:10px}.shfoot:not(.added) .shp{width:100%;display:flex;align-items:baseline;justify-content:center;gap:6px}.shpre{width:100%;margin-left:0;display:grid;grid-template-columns:1fr 1fr}.shfoot .shpre .btn{min-width:0;white-space:normal;line-height:1.15;padding:0 10px;font-size:14px;height:50px}}
+@media(max-width:700px){.shok{flex-direction:column;align-items:stretch;gap:10px}.shnote{text-align:center}.shnote{flex:none}.shbtns{margin-left:0;display:grid;grid-template-columns:1fr 1fr}.shfoot .shbtns .btn{margin-left:0;min-width:0;white-space:normal;line-height:1.15;padding:0 10px;font-size:14px;height:50px}}
 .shfoot .btn.in{background:transparent;box-shadow:inset 0 0 0 1.5px var(--or);color:var(--or)}
 @media(max-width:700px){
   .sheet{padding:0;align-items:flex-end}
@@ -927,7 +940,8 @@ img[data-hi]{cursor:zoom-in}
 <div class="sheet" id="sheet" hidden><div class="shbg" data-close></div><div class="shin" role="dialog" aria-modal="true">
   <button class="shx" data-close aria-label="Закрыть">×</button>
   <div class="shbody" id="shBody"></div>
-  <div class="shfoot"><div class="shp" id="shPrice"></div><button class="btn" id="shAdd" data-add=""></button></div>
+  <div class="shfoot"><div class="shp" id="shPrice"></div><div class="shpre"><button class="btn ghost" id="shBack"></button><button class="btn" id="shAdd" data-add=""></button></div>
+    <div class="shok" id="shOk" hidden><div class="shnote" id="shNote"></div><div class="shbtns"><button class="btn ghost" id="shMore"></button><button class="btn" id="shCart"></button></div></div></div>
 </div></div>
 <div class="dim" id="dim"></div>
 <aside class="drawer" id="drawer" aria-label="Корзина">
@@ -986,7 +1000,7 @@ const BUNDLE_ALL = 79.99;
 const LANGS = [ { id:'ru', flag:'🇷🇺', name:'Русский', ready:true }, { id:'es', flag:'🇪🇸', name:'Español', ready:true }, { id:'en', flag:'🇺🇸', name:'English', ready:true }, { id:'pt', flag:'🇧🇷', name:'Português', ready:true } ];
 
 const T = { ru: {
-  soon:'скоро', cart:'Корзина', add:'В корзину', added:'✓ В корзине', addMini:'+ В корзину', addedMini:'✓ Добавлено', remove:'Убрать', oneTime:'разовый платёж · PDF', more:'Что внутри ↓',
+  soon:'скоро', cart:'Корзина', add:'В корзину', added:'✓ В корзине', addMini:'+ В корзину', addedMini:'✓ Добавлено', remove:'Убрать', addFull:'Добавить в корзину', shAdded:'✓ Добавлено в корзину', shMore:'← Другие гайды', shCart:'Оформить заказ →', oneTime:'разовый платёж · PDF', more:'Что внутри ↓',
   nav:[['#guides','Гайды'],['#works','Работы'],['#case','Кейс'],['#bundle','Весь набор'],['#faq','Вопросы']],
   meta:['5 авторских AI-систем','166 страниц · 150+ готовых промптов','Разовый платёж'],
   h1a:'Миллионы просмотров', h1b:'и сотни тысяч лайков',
@@ -1139,7 +1153,7 @@ const T = { ru: {
   allUp:(d)=>`Забери все 5 за $79.99 — всего +${usd(d)}`, allBtn2:'Все 5 за $79.99'
 },
  en: {
-  soon:'soon', cart:'Cart', add:'Add to cart', added:'✓ In cart', addMini:'+ Add to cart', addedMini:'✓ Added', remove:'Remove', oneTime:'one-time payment · PDF', more:'What’s inside ↓',
+  soon:'soon', cart:'Cart', add:'Add to cart', added:'✓ In cart', addMini:'+ Add to cart', addedMini:'✓ Added', remove:'Remove', shAdded:'✓ Added to cart', shMore:'← Keep browsing', shCart:'Check out →', oneTime:'one-time payment · PDF', more:'What’s inside ↓',
   nav:[['#guides','Guides'],['#works','Works'],['#case','Case'],['#bundle','Full bundle'],['#faq','FAQ']],
   meta:['5 original AI systems','166 pages · 150+ ready-made prompts','One-time payment'],
   h1a:'Millions of views', h1b:'and hundreds of thousands of likes',
@@ -1300,7 +1314,7 @@ const T = { ru: {
   allUp:(d)=>`Get all 5 for $79.99 — only +${usd(d)}`, allBtn2:'All 5 for $79.99'
 },
  es: {
-  soon:'pronto', cart:'Carrito', add:'Añadir al carrito', added:'✓ En el carrito', addMini:'+ Al carrito', addedMini:'✓ Añadido', remove:'Quitar', oneTime:'pago único · PDF', more:'Qué incluye ↓',
+  soon:'pronto', cart:'Carrito', add:'Añadir al carrito', added:'✓ En el carrito', addMini:'+ Al carrito', addedMini:'✓ Añadido', remove:'Quitar', shAdded:'✓ Añadido al carrito', shMore:'← Ver más guías', shCart:'Finalizar compra →', oneTime:'pago único · PDF', more:'Qué incluye ↓',
   nav:[['#guides','Guías'],['#works','Trabajos'],['#case','Caso'],['#bundle','Pack completo'],['#faq','Preguntas']],
   meta:['5 sistemas de IA de autor','166 páginas · más de 150 prompts listos','Pago único'],
   h1a:'Millones de visualizaciones', h1b:'y cientos de miles de likes',
@@ -1461,7 +1475,7 @@ const T = { ru: {
   allUp:(d)=>`Llévate los 5 por $79.99 — solo +${usd(d)}`, allBtn2:'Los 5 por $79.99'
 },
  pt: {
-  soon:'em breve', cart:'Carrinho', add:'Adicionar ao carrinho', added:'✓ No carrinho', addMini:'+ Ao carrinho', addedMini:'✓ Adicionado', remove:'Remover', oneTime:'pagamento único · PDF', more:'O que tem dentro ↓',
+  soon:'em breve', cart:'Carrinho', add:'Adicionar ao carrinho', added:'✓ No carrinho', addMini:'+ Ao carrinho', addedMini:'✓ Adicionado', remove:'Remover', shAdded:'✓ Adicionado ao carrinho', shMore:'← Ver outros guias', shCart:'Finalizar compra →', oneTime:'pagamento único · PDF', more:'O que tem dentro ↓',
   nav:[['#guides','Guias'],['#works','Trabalhos'],['#case','Case'],['#bundle','Pacote completo'],['#faq','Dúvidas']],
   meta:['5 sistemas de IA autorais','166 páginas · mais de 150 prompts prontos','Pagamento único'],
   h1a:'Milhões de visualizações', h1b:'e centenas de milhares de curtidas',
@@ -1935,8 +1949,8 @@ function syncCart(){
   const L = t(), c = calc();
   ls.set('gl_cart', JSON.stringify(cart));
   $('cartCount').textContent = c.n;
-  document.querySelectorAll('[data-add]').forEach(b=>{ if (b.closest('.drawer')) return; const on = cart.includes(b.dataset.add); b.classList.toggle('in', on);
-    b.textContent = b.hasAttribute('data-mini') ? (on ? L.addedMini : L.addMini) : (on ? L.added : L.add); });
+  document.querySelectorAll('[data-add]').forEach(b=>{ if (b.closest('.drawer') || b.hasAttribute('data-keep')) return; const on = cart.includes(b.dataset.add); b.classList.toggle('in', on);
+    b.textContent = b.hasAttribute('data-mini') ? (on ? L.addedMini : L.addMini) : (on ? L.added : (b.id==='shAdd' && L.addFull ? L.addFull : L.add)); });
   const next = [2,3,4,5].find(k=>k>c.n);
   const hint = c.n >= 5 ? L.maxHint : c.n ? L.nextHint(next - c.n, L.tierTxt(next)) : '';
   $('bar').classList.toggle('show', c.n > 0 || scrolled);
@@ -1949,6 +1963,10 @@ function syncCart(){
     <div class="rowp tot"><span>${L.tot}</span><span>${usd(c.total)}</span></div>
     <button class="btn" id="pay" ${c.n?'':'disabled'}>${L.pay}</button><small>${L.secure}</small>`;
   $('pay').onclick = coOpen;
+  if (sheetId){ const on = cart.includes(sheetId); $('shBack').textContent = L.shMore;
+    $('sheet').querySelector('.shfoot').classList.toggle('added', on); $('shOk').hidden = !on;
+    if (on){ $('shNote').innerHTML = `<b>${L.shAdded}</b><span>${L.barCount(c.n)} · ${usd(c.total)}${hint?' · '+hint:''} <button type="button" data-add="${sheetId}" data-keep>${L.remove}</button></span>`;
+      $('shMore').textContent = L.shMore; $('shCart').textContent = L.shCart; } }
 }
 function sugg(c){
   const L = t();
@@ -1992,6 +2010,9 @@ document.addEventListener('click', e=>{
 });
 $('cartBtn').onclick = () => openCart(true);
 $('barGo').onclick = () => { if (cart.length) openCart(true); else document.getElementById('guides').scrollIntoView({behavior:'smooth'}); };
+$('shMore').onclick = () => closeSheet();
+$('shBack').onclick = () => closeSheet();
+$('shCart').onclick = () => { closeSheet(); openCart(true); };
 $('dClose').onclick = () => openCart(false); $('dim').onclick = () => openCart(false);
 addEventListener('keydown', e=>{ if (e.key === 'Escape'){ if (!$('lb').hidden) $('lb').hidden = true; else if (!$('sheet').hidden) closeSheet(); else openCart(false); } if (!$('lb').hidden){ if (e.key === 'ArrowLeft') lbGo(-1); if (e.key === 'ArrowRight') lbGo(1); } });
 addEventListener('scroll', ()=>{ const s = scrollY > (innerWidth < 700 ? 360 : innerHeight*0.8); if (s !== scrolled){ scrolled = s; $('bar').classList.toggle('show', cart.length > 0 || s); } }, { passive:true });
