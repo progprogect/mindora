@@ -47,6 +47,13 @@ describe('claude_cert: an expired funnel session', () => {
     }
   })
 
+  it('goes back to -long-cent when the visitor came from the cent quiz', async () => {
+    const cookie = 'mindora_funnel_flow=claude_cert; mindora_funnel_cent=1'
+    assert.match((await lands('/account/membership', cookie))!, /\/quiz\/claude-ai-certification-long-cent$/)
+    // The cent cookie alone (no quiz hint) changes nothing.
+    assert.match((await lands('/account/membership', 'mindora_funnel_cent=1'))!, /\/start$/)
+  })
+
   it('keeps /start for everyone else', async () => {
     assert.match((await lands('/account/membership'))!, /\/start$/)
     assert.match((await lands('/account/membership', 'mindora_funnel_flow=nonsense'))!, /\/start$/)
@@ -63,5 +70,7 @@ describe('claude_cert: an expired funnel session', () => {
     assert.match(await cookies('claude_cert'), /mindora_funnel_flow=claude_cert; Max-Age=2592000/)
     assert.doesNotMatch(await cookies('start'), /mindora_funnel_flow/)
     assert.match(await cookies('start', 'mindora_funnel_flow=claude_cert'), /mindora_funnel_flow=; Max-Age=0/)
+    assert.match(await cookies('start', 'mindora_funnel_cent=1'), /mindora_funnel_cent=; Max-Age=0/)
+    assert.doesNotMatch(await cookies('claude_cert', 'mindora_funnel_cent=1'), /mindora_funnel_cent/)
   })
 })

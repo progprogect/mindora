@@ -10,7 +10,8 @@ import { getRequestLocale } from '../lib/localeContext.js'
 import { findKnownName } from '../lib/funnelAccess.js'
 import { getStripe } from '../lib/stripe.js'
 import { findUserIdByEmail } from '../lib/subscription.js'
-import { fulfillKitCheckoutSession } from './stripeWebhook.js'
+import { fulfillCentPaymentIntent, fulfillKitCheckoutSession } from './stripeWebhook.js'
+import { CENT_QUIZ_PATH, isCentPaymentIntent, isPaymentIntentId } from '../lib/centPayment.js'
 import { withLocalePrefix, type AppLocale } from '../lib/localePath.js'
 import { isFunnelPriceVariant, kitPricing, pricePayload, type FunnelPriceVariant } from '../lib/funnelVariant.js'
 import { type FunnelUpsellProduct, resolveFunnelUpsell, START_UPSELL_COPY, CLAUDE_CERT_UPSELL_COPY } from '../lib/funnelOffers.js'
@@ -76,7 +77,18 @@ export function setFunnelCookie(c: Context, token: string) {
   const flow = verifyFunnelToken(token)?.flow
   if (flow === 'claude_cert') setCookie(c, FLOW_HINT_COOKIE, flow, { ...cookieOpts(), maxAge: FLOW_HINT_MAX_AGE })
   // The visitor moved on to another funnel: forget the quiz.
-  else if (getCookie(c, FLOW_HINT_COOKIE)) deleteCookie(c, FLOW_HINT_COOKIE, cookieOpts())
+  else {
+    if (getCookie(c, FLOW_HINT_COOKIE)) deleteCookie(c, FLOW_HINT_COOKIE, cookieOpts())
+    if (getCookie(c, CENT_ENTRY_COOKIE)) deleteCookie(c, CENT_ENTRY_COOKIE, cookieOpts())
+  }
+}
+
+/** Marks a buyer who entered through `-long-cent`, so an expired session returns to that quiz and not to `-long`. */
+const CENT_ENTRY_COOKIE = 'mindora_funnel_cent'
+
+export function setCentEntryCookie(c: Context) {
+  setCookie(c, CENT_ENTRY_COOKIE, '1', { ...cookieOpts(), maxAge: FLOW_HINT_MAX_AGE })
+  setCookie(c, FLOW_HINT_COOKIE, 'claude_cert', { ...cookieOpts(), maxAge: FLOW_HINT_MAX_AGE })
 }
 
 function hintedFlow(c: Context): FunnelFlow | undefined {
@@ -208,7 +220,8 @@ function flowPayload(flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVar
 }
 
 /** Where the signed-in-to-nothing visitor goes when the funnel session is missing or expired. */
-function landingFor(flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant): string {
+function landingFor(flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant, cent = false): string {
+  if (flow === 'claude_cert' && cent) return CENT_QUIZ_PATH
   return flow ? flowLandingPath(flow, priceVariant) : '/start'
 }
 
@@ -286,7 +299,7 @@ function serveAccountPage(
   }
 
   const found = readSession(c)
-  if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c) ?? hintedFlow(c))), 302)
+  if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c) ?? hintedFlow(c), undefined, getCookie(c, CENT_ENTRY_COOKIE) === '1')), 302)
 
   const session = syncSessionLang(c, found.session)
   const blocked = guardStep(c, session, requested)
@@ -422,6 +435,16 @@ async function fulfillCheckoutReturn(c: Context): Promise<void> {
   const found = readSession(c)
   if (!found) return
   try {
+    // `-long-cent` pays a PaymentIntent (no Checkout Session): its id travels in `session_id` for the GTM trigger.
+    if (isPaymentIntentId(sessionId)) {
+      const intent = await getStripe().paymentIntents.retrieve(sessionId)
+      const intentMeta = (intent.metadata as Record<string, string> | null) ?? {}
+      if (intent.status !== 'succeeded' || !isCentPaymentIntent(intentMeta)) return
+      if (intentMeta.funnel_sid !== found.session.sid) return
+      const synthetic = await fulfillCentPaymentIntent(intent)
+      await bindSessionToBuyer(c, found.session, synthetic, intentMeta)
+      return
+    }
     const checkout = await getStripe().checkout.sessions.retrieve(sessionId)
     const metadata = (checkout.metadata as Record<string, string> | null) ?? {}
     // Both funnels pay in `payment` mode; `subscription` is kept for Sub In Checkouts created before the switch.

@@ -36,7 +36,7 @@ import ClaudeSalesSocialProofScreen from '@/funnels/claude/components/sales/Clau
 import ClaudeSpinWheelScreen from '@/funnels/claude/components/sales/ClaudeSpinWheelScreen'
 import ClaudeSalesPlanScreen from '@/funnels/claude/components/sales/ClaudeSalesPlanScreen'
 
-import { ClaudeOneoffContext } from '@/funnels/claude/oneoff/context'
+import { ClaudeOneoffContext, type ClaudeCheckoutMode } from '@/funnels/claude/oneoff/context'
 import { useClaudeOneoffLook } from '@/funnels/claude/oneoff/useClaudeOneoffLook'
 
 const FUNNEL = 'claude-ai-certification'
@@ -52,18 +52,19 @@ const ONEOFF_DISCOUNT_PERCENT = 83
  * off to `/checkout/setup` (Этап 6). See
  * docs/claude_ai_certification/implementation-plan.md.
  */
-export default function ClaudeQuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 'trial' | 'oneoff' }) {
+export default function ClaudeQuizPage({ checkoutMode = 'trial' }: { checkoutMode?: ClaudeCheckoutMode }) {
   return (
-    <ClaudeOneoffContext.Provider value={checkoutMode === 'oneoff'}>
+    <ClaudeOneoffContext.Provider value={checkoutMode !== 'trial'}>
       <ClaudeQuiz checkoutMode={checkoutMode} />
     </ClaudeOneoffContext.Provider>
   )
 }
 
-function ClaudeQuiz({ checkoutMode }: { checkoutMode: 'trial' | 'oneoff' }) {
+function ClaudeQuiz({ checkoutMode }: { checkoutMode: ClaudeCheckoutMode }) {
   const { locale } = useI18n()
   const navigate = useNavigate()
-  const oneoff = checkoutMode === 'oneoff'
+  // `cent` is the `-long` funnel with the on-page payment window: same quiz, same look.
+  const oneoff = checkoutMode !== 'trial'
   const discount = oneoff ? ONEOFF_DISCOUNT_PERCENT : SPIN_WHEEL_DISCOUNT_PERCENT
   useClaudeOneoffLook(oneoff, locale)
   const claudeQuizScreens = useMemo(() => getClaudeQuizScreens(locale), [locale])

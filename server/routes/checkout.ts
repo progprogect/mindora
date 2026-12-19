@@ -10,6 +10,8 @@ import {
   PriceNotConfiguredError,
   publicOrigin,
 } from '../lib/funnelCheckout.js'
+import { setCentEntryCookie } from './funnelPages.js'
+import { createCentPaymentIntent } from '../lib/centPayment.js'
 import { FUNNEL_PRICE_VARIANTS } from '../lib/funnelVariant.js'
 import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct, claudeCertProduct, quizProduct } from '../lib/funnelKits.js'
 import { ALREADY_SUBSCRIBED_ERROR, findBlockingSubscription } from '../lib/subscription.js'
@@ -51,6 +53,16 @@ const quizCheckoutSchema = z.object({
   quiz_session_id: z.string().max(100).optional(),
   name: z.string().max(200).optional(),
   email: z.string().max(320).optional(),
+  lang: z.enum(['en', 'ru']).optional().default('en'),
+  utm: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
+})
+
+const centPaymentSchema = z.object({
+  quiz: z.literal('claudecert'),
+  variant: z.literal('cent').optional(),
+  quiz_session_id: z.string().max(100).optional(),
+  name: z.string().max(200).optional(),
+  email: z.string().trim().max(320),
   lang: z.enum(['en', 'ru']).optional().default('en'),
   utm: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
 })
@@ -115,7 +127,7 @@ checkoutRoutes.post('/checkout/offer/percent', async (c) => {
   return c.json({ percentOff })
 })
 
-function appendUtmMetadata(
+export function appendUtmMetadata(
   metadata: Record<string, string>,
   utm: string | Record<string, string> | undefined,
 ) {
@@ -243,6 +255,31 @@ checkoutRoutes.post('/quiz/checkout', async (c) => {
       quizSessionId: quizSessionId || undefined,
     })
     return c.json({ url })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Stripe request failed'
+    return c.json({ error: message }, 502)
+  }
+})
+
+/** `-long-cent`: $4.99 PaymentIntent for the on-page payment window (card, Apple Pay, Google Pay). */
+checkoutRoutes.post('/quiz/payment-intent', async (c) => {
+  const parsed = centPaymentSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success || !EMAIL_SHAPE.test(parsed.data.email)) return c.json({ error: 'Invalid payload' }, 400)
+  if (!isStripeConfigured()) return c.json({ error: STRIPE_UNAVAILABLE }, 503)
+  const { lang, utm } = parsed.data
+  const metadata: Record<string, string> = {}
+  appendUtmMetadata(metadata, utm)
+  try {
+    const { clientSecret, token, returnUrl, paymentIntentId } = await createCentPaymentIntent({
+      origin: publicOrigin(c),
+      lang,
+      email: parsed.data.email,
+      name: parsed.data.name?.trim() || undefined,
+      quizSessionId: parsed.data.quiz_session_id?.trim() || undefined,
+      metadata,
+    })
+    setCentEntryCookie(c)
+    return c.json({ client_secret: clientSecret, payment_intent_id: paymentIntentId, token, return_url: returnUrl })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Stripe request failed'
     return c.json({ error: message }, 502)

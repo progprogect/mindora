@@ -18,6 +18,7 @@ import { resolveMembershipPriceId } from '../lib/funnelOffers.js'
 import { type FunnelFlow, isFunnelFlow, isKitCheckoutKey, type KitCheckoutKey } from '../lib/funnelToken.js'
 import { isInvoicePayment, isTrialFunnelPayment, stripeRefId } from '../lib/invoicePayment.js'
 import { getStripe, isPlaceholderPrice } from '../lib/stripe.js'
+import { isCentPaymentIntent, paymentIntentAsCheckoutSession } from '../lib/centPayment.js'
 import { GUIDE_FLOW } from '../lib/guideCart.js'
 import { fulfillGuideOrder } from '../lib/guideOrders.js'
 import { TRIAL_DAYS } from '../lib/trial.js'
@@ -106,6 +107,12 @@ async function handlePaymentIntentSucceeded(object: Record<string, unknown>): Pr
       console.log('[stripe webhook] offerSlug without userId', metadata.offerSlug)
     }
     await markProcessedPayment(paymentIntentId, customerId, metadata.email)
+    return
+  }
+
+  // `-long-cent`: no Checkout Session exists, the PaymentIntent itself is fulfilled (same code as the Checkout path).
+  if (isCentPaymentIntent(metadata)) {
+    await fulfillCentPaymentIntent(object as unknown as Stripe.PaymentIntent)
     return
   }
 
@@ -492,6 +499,13 @@ export async function fulfillKitCheckoutSession(
     if (flow) await releaseKitSession(session.id).catch(() => undefined)
     throw error
   }
+}
+
+/** Shared by the webhook and by the membership return page; idempotent like `fulfillKitCheckoutSession`. */
+export async function fulfillCentPaymentIntent(intent: Stripe.PaymentIntent): Promise<Stripe.Checkout.Session> {
+  const session = paymentIntentAsCheckoutSession(intent)
+  await fulfillKitCheckoutSession(session, (intent.metadata as Record<string, string> | null) ?? {})
+  return session
 }
 
 /**

@@ -169,6 +169,26 @@ export function useCreateQuizCheckout() {
   )
 }
 
+/** `-long-cent`: PaymentIntent for the on-page payment window. */
+export function useCreateQuizPaymentIntent() {
+  return useCallback(
+    (args: {
+      quiz: 'claudecert'
+      variant: 'cent'
+      quiz_session_id?: string
+      name?: string
+      email: string
+      lang: 'en' | 'ru'
+      utm?: string
+    }) =>
+      apiJson<{ client_secret: string; payment_intent_id: string; token: string; return_url: string }>(
+        '/api/quiz/payment-intent',
+        { method: 'POST', body: JSON.stringify(args) },
+      ),
+    [],
+  )
+}
+
 /** @deprecated Alias of `useCreateTrialPaymentIntent`. */
 export function useCreateTrialSetupIntent() {
   return useCreateTrialPaymentIntent()

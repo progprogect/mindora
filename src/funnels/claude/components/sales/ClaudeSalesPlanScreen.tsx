@@ -7,6 +7,8 @@ import { trackEvent } from '@/shared/lib/tracking'
 import { useCheckoutOfferAction, useProductsList, useTrackCheckoutInitiated } from '@/shared/lib/backend'
 import AssetImage from '@/shared/components/AssetImage'
 import InlineTrialCheckout from '@/shared/components/InlineTrialCheckout'
+import { CentPriceBlock, CentStickyCta, useCentPayment } from '@/funnels/claude/oneoff/CentPayment'
+import type { ClaudeCheckoutMode } from '@/funnels/claude/oneoff/context'
 import ClaudeCertPayment, { CERT_PAYMENT_COPY, useClaudeCertCheckout } from '@/funnels/claude/oneoff/ClaudeCertPayment'
 import { CLAUDE_CHECKOUT_HIGHLIGHTS } from '@/shared/lib/checkoutHighlights'
 import { moneyBackCopy } from '@/marketing/data/moneyBack'
@@ -23,7 +25,7 @@ interface ClaudeSalesPlanScreenProps {
   onPercentOffResolved: (percentOff: number) => void
   onCheckoutSuccess: () => void
   /** `oneoff` = `-long` variant: $1 hosted Checkout, no subscription. Default keeps the trial flow. */
-  checkoutMode?: 'trial' | 'oneoff'
+  checkoutMode?: ClaudeCheckoutMode
   /** Expired-offer GET STARTED — prod navigates to `/checkout?product=`. */
   onExpiredPlanContinue: (productId: string) => void
 }
@@ -233,10 +235,13 @@ export default function ClaudeSalesPlanScreen({
   const countdown = useCountdown(countdownStartSeconds())
   const { minutes, seconds } = countdown
   // The $4.99 page has no countdown: its price does not expire.
-  const oneoff = checkoutMode === 'oneoff'
+  // `cent` = `-long-cent`: the same $4.99 page with the price block and the on-page payment window.
+  const oneoff = checkoutMode !== 'trial'
+  const cent = checkoutMode === 'cent'
   const expired = !oneoff && countdown.expired
   const certCopy = CERT_PAYMENT_COPY[locale === 'ru' ? 'ru' : 'en']
   const certCheckout = useClaudeCertCheckout(FUNNEL, email, name)
+  const centPayment = useCentPayment(email, name)
   const checkoutAnchorRef = useRef<HTMLDivElement>(null)
 
   const products = useProductsList()
@@ -289,6 +294,7 @@ export default function ClaudeSalesPlanScreen({
   const levelLabel = skillKey ? copy.skillLabels[skillKey as keyof typeof copy.skillLabels] : undefined
 
   const scrollToCheckout = () => {
+    if (cent) return document.getElementById('cent-plan')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     if (oneoff) return certCheckout.start()
     document.getElementById('checkout-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     checkoutAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -452,7 +458,9 @@ export default function ClaudeSalesPlanScreen({
       </div>
 
       <div id="checkout-anchor" ref={checkoutAnchorRef}>
-        {oneoff && email ? (
+        {cent && email ? (
+          <CentPriceBlock payment={centPayment} />
+        ) : oneoff && email ? (
           <ClaudeCertPayment {...certCheckout} />
         ) : !expired && email && trialPlan ? (
           <InlineTrialCheckout
@@ -506,7 +514,7 @@ export default function ClaudeSalesPlanScreen({
         <div className="rounded-2xl bg-sw-grey-light p-5">
           <h3 className="mb-4 text-base font-extrabold text-sw-dark">{copy.includedTitle}</h3>
           <div className="flex flex-col gap-3">
-            {(checkoutMode === 'oneoff' ? copy.includedItems.slice(0, -1) : copy.includedItems).map((item) => (
+            {(oneoff ? copy.includedItems.slice(0, -1) : copy.includedItems).map((item) => (
               <div key={item} className="flex items-start gap-3">
                 <div className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-sw-success">
                   <Check className="size-3 text-sw-white" strokeWidth={3} />
@@ -557,6 +565,12 @@ export default function ClaudeSalesPlanScreen({
           </div>
         </div>
       </div>
+      {cent && email ? (
+        <>
+          <div className="h-20" aria-hidden />
+          <CentStickyCta />
+        </>
+      ) : null}
     </div>
   )
 }
