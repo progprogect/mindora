@@ -111,6 +111,12 @@ export const START_UPSELL_COPY = {
     ['for 4 planners', 'for 2 planners'],
   ],
   plannersEach: ['$3.95 each', '$2.95 each'],
+  /** Upsell button texts (English only, not translated); the shared page falls back to «Add to order →». */
+  buttons: {
+    prompts: 'Unlock My Prompt Library (27,000+ Prompts)',
+    planners: 'Unlock My Planners',
+    coach: 'Unlock My AI Coach',
+  },
 }
 
 /** The Claude quiz buyer gets no planner and no counted prompt pack, so the upsell texts must not claim either. */
@@ -119,6 +125,7 @@ export const CLAUDE_CERT_UPSELL_COPY = {
   plannersH1: 'Add all 10 planners',
   plannersCompare: [] as string[][],
   plannersEach: START_UPSELL_COPY.plannersEach,
+  buttons: START_UPSELL_COPY.buttons,
   noCompare: true,
   promptsH1: 'Add the full library: 28,000+ prompts',
   promptsLead:
