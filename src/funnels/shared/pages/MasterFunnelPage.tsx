@@ -13,6 +13,7 @@ import {
   M365ProfileScreen,
   MasterSkillProfileScreen,
 } from '@/funnels/shared/components/MasterSalesScreens'
+import { useQuizHistory } from '@/funnels/shared/lib/useQuizHistory'
 import { createFunnelStorage } from '@/funnels/shared/lib/storage'
 import {
   buildExcelProfile,
@@ -80,6 +81,20 @@ export default function MasterFunnelPage({ kind, funnelId, pageTitle, screens }:
     }
   }, [funnelId, navigate])
 
+  // Browser Back = previous screen (same URL, so utm_* stay; answers stay in state).
+  const goBackInHistory = useQuizHistory({
+    pos: { step: quizState.step, sales: salesStep },
+    setPos: (p) => {
+      setQuizState((prev) => ({ ...prev, step: p.step }))
+      setSalesStep(p.sales)
+    },
+    isTransient: (p) => screens[p.step]?.type === 'loading',
+    // After the email nothing before the sales funnel (incl. the name screen) is re-enterable;
+    // on the price screen Back stays put (no return to the wheel).
+    isAllowed: (p, from) =>
+      (!quizState.email || p.step >= screens.length) && !(from.sales === 5 && p.sales < 5),
+  })
+
   const quizFinished = quizState.step >= screens.length
   const skill = kind === 'excel' ? excelProfile : pptProfile
 
@@ -143,7 +158,7 @@ export default function MasterFunnelPage({ kind, funnelId, pageTitle, screens }:
         return <SalesWordmarkLayout contentClassName="p-0">{spin}</SalesWordmarkLayout>
       }
       return (
-        <SalesDotsLayout step={4} onBack={() => setSalesStep(3)}>
+        <SalesDotsLayout step={4} onBack={() => goBackInHistory(() => setSalesStep(3))}>
           {spin}
         </SalesDotsLayout>
       )
@@ -163,7 +178,7 @@ export default function MasterFunnelPage({ kind, funnelId, pageTitle, screens }:
     if (kind === 'excel') {
       return (
         <SalesWordmarkLayout
-          onBack={salesStep > 0 ? () => setSalesStep((s) => s - 1) : undefined}
+          onBack={salesStep > 0 ? () => goBackInHistory(() => setSalesStep((s) => s - 1)) : undefined}
           footer={
             <button type="button" onClick={() => setSalesStep((s) => s + 1)} className="sw-cta animate-pulse-cta">
               {continueLabel}
@@ -189,7 +204,7 @@ export default function MasterFunnelPage({ kind, funnelId, pageTitle, screens }:
     return (
       <SalesDotsLayout
         step={salesStep}
-        onBack={salesStep > 0 ? () => setSalesStep((s) => s - 1) : undefined}
+        onBack={salesStep > 0 ? () => goBackInHistory(() => setSalesStep((s) => s - 1)) : undefined}
       >
         {salesStep === 0 && kind === 'ppt' ? (
           <MasterSkillProfileScreen
@@ -264,6 +279,7 @@ export default function MasterFunnelPage({ kind, funnelId, pageTitle, screens }:
       headerTotal={16}
       quizState={quizState}
       setQuizState={setQuizState}
+      goBack={goBackInHistory}
       profileSnapshot={{
         score: kind === 'm365' ? m365Profile.readiness : skill.rings[2]?.score ?? 60,
         scoreLabel: kind === 'm365' ? m365Profile.readinessLabel : skill.levelLabel,

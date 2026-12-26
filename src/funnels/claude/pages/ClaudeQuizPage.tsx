@@ -14,6 +14,7 @@ import {
   CLAUDE_SALES_TOTAL_STEPS,
 } from '@/funnels/claude/lib/claudeQuizStorage'
 import { buildClaudeProfile, CLAUDE_PROFILE_SCORE_BY_LEVEL } from '@/funnels/claude/lib/claudeProfile'
+import { useQuizHistory } from '@/funnels/shared/lib/useQuizHistory'
 import { trackEvent, identifyUser } from '@/shared/lib/tracking'
 import { useCaptureLead, useSaveSurveyData, useSetCheckoutOfferPercentAction, useUpdateLeadName } from '@/shared/lib/backend'
 import { getCheckoutSessionKey, rememberCheckoutEmail } from '@/shared/lib/checkoutSession'
@@ -71,13 +72,17 @@ function ClaudeQuiz({ checkoutMode }: { checkoutMode: ClaudeCheckoutMode }) {
   const [quizState, setQuizState] = useState<ClaudeQuizState>(() => loadClaudeQuizState())
   const [salesStep, setSalesStep] = useState<number>(() => loadClaudeSalesStep())
   const [percentOff, setPercentOff] = useState<number>(50)
-  const startedTrackingRef = useRef(false)
+  // Latest quiz state for event handlers (analytics dedupe reads it without re-creating callbacks).
+  const quizStateRef = useRef(quizState)
 
   const captureLead = useCaptureLead()
   const updateLeadName = useUpdateLeadName()
   const saveSurveyData = useSaveSurveyData()
   const setCheckoutOfferPercent = useSetCheckoutOfferPercentAction()
 
+  useEffect(() => {
+    quizStateRef.current = quizState
+  }, [quizState])
   useEffect(() => persistClaudeQuizState(quizState), [quizState])
   useEffect(() => persistClaudeSalesStep(salesStep), [salesStep])
 
@@ -107,16 +112,40 @@ function ClaudeQuiz({ checkoutMode }: { checkoutMode: ClaudeCheckoutMode }) {
     setQuizState((prev) => ({ ...prev, step: Math.min(prev.step + 1, claudeQuizScreens.length - 1) }))
   }, [])
 
+  // Browser Back = previous question (same URL, so utm_* stay; answers stay in state).
+  const leadCaptured = Boolean(quizState.submittedEmail)
+  const goBackInHistory = useQuizHistory({
+    pos: { step: quizState.step, sales: salesStep },
+    setPos: (p) => {
+      setQuizState((prev) => ({ ...prev, step: p.step }))
+      setSalesStep(p.sales)
+    },
+    isTransient: (p) => !leadCaptured && claudeQuizScreens[p.step]?.type === 'loading',
+    // After the email nothing before the sales funnel is re-enterable; on the price screen Back stays put (no return to the wheel).
+    isAllowed: (p, from) => (!leadCaptured || p.step >= claudeQuizScreens.length) && !(from.sales === 5 && p.sales < 5),
+  })
+
   const handleBack = useCallback(() => {
-    setQuizState((prev) => (prev.step === 0 ? prev : { ...prev, step: prev.step - 1 }))
-  }, [])
+    goBackInHistory(() =>
+      setQuizState((prev) => {
+        if (prev.step === 0) return prev
+        let next = prev.step - 1
+        if (claudeQuizScreens[next]?.type === 'loading') next -= 1
+        return { ...prev, step: Math.max(0, next) }
+      }),
+    )
+  }, [goBackInHistory, claudeQuizScreens])
 
   const handleAnswer = useCallback((screenId: string, value: string) => {
-    if (!startedTrackingRef.current) {
-      startedTrackingRef.current = true
-      trackEvent('QuizStarted', { funnel: FUNNEL, first_answer: value })
-    } else {
-      trackEvent('QuizStepCompleted', { funnel: FUNNEL, screenId, value })
+    // Once per screen: an already-answered screen (re-answered after Back) sends nothing.
+    // Dedupe comes from the quiz state itself, so it works without any browser storage.
+    const answered = quizStateRef.current.answers
+    if (!(screenId in answered)) {
+      if (Object.keys(answered).length === 0) {
+        trackEvent('QuizStarted', { funnel: FUNNEL, first_answer: value })
+      } else {
+        trackEvent('QuizStepCompleted', { funnel: FUNNEL, screenId, value })
+      }
     }
 
     setQuizState((prev) => {
@@ -222,7 +251,7 @@ function ClaudeQuiz({ checkoutMode }: { checkoutMode: ClaudeCheckoutMode }) {
     }
 
     return (
-      <ClaudeSalesFunnelLayout step={salesStep} onBack={salesStep > 0 ? () => goToSalesStep(salesStep - 1) : undefined}>
+      <ClaudeSalesFunnelLayout step={salesStep} onBack={salesStep > 0 ? () => goBackInHistory(() => goToSalesStep(salesStep - 1)) : undefined}>
         {salesStep === 0 && (
           <ClaudeProfileScreen
             name={quizState.submittedName}

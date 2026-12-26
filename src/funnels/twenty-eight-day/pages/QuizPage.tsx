@@ -1,5 +1,5 @@
 import { withLocale } from '../../../../authorisation/src/i18n/locale'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { quizScreensFor, type FunnelLocale } from '@/funnels/twenty-eight-day/data/quizScreens'
 import { quizPageCopy } from '@/funnels/twenty-eight-day/data/funnelCopy'
@@ -13,6 +13,7 @@ import {
   persistSalesStep,
 } from '@/funnels/twenty-eight-day/lib/quizStorage'
 import { buildProfile, getDominantEcho, getInterstitial1Variant } from '@/funnels/twenty-eight-day/lib/scoring'
+import { useQuizHistory } from '@/funnels/shared/lib/useQuizHistory'
 import { trackEvent, identifyUser } from '@/shared/lib/tracking'
 import { useCaptureLead, useSaveSurveyData, useUpdateLeadName } from '@/shared/lib/backend'
 import { rememberCheckoutEmail } from '@/shared/lib/checkoutSession'
@@ -61,6 +62,11 @@ export default function QuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 't
   const updateLeadName = useUpdateLeadName()
   const saveSurveyData = useSaveSurveyData()
 
+  // Latest quiz state for event handlers (analytics dedupe reads it without re-creating callbacks).
+  const quizStateRef = useRef(quizState)
+  useEffect(() => {
+    quizStateRef.current = quizState
+  }, [quizState])
   useEffect(() => persistQuizState(quizState), [quizState])
   useEffect(() => persistSalesStep(salesStep), [salesStep])
 
@@ -84,14 +90,30 @@ export default function QuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 't
     [quizState.role, quizState.answers, funnelLocale],
   )
 
+  // Browser Back = previous question (same URL, so utm_* stay; answers stay in state).
+  const goBackInHistory = useQuizHistory({
+    pos: { step: quizState.step, sales: salesStep },
+    setPos: (p) => {
+      setQuizState((prev) => ({ ...prev, step: p.step }))
+      setSalesStep(p.sales)
+    },
+    isTransient: (p) => quizScreens[p.step]?.type === 'loading',
+    // After the email nothing before the sales funnel (incl. the name screen) is re-enterable;
+    // on the price screen Back stays put (no return to the wheel).
+    isAllowed: (p, from) =>
+      (!quizState.email || p.step >= totalQuizScreens) && !(from.sales === 5 && p.sales < 5),
+  })
+
   const handleBack = useCallback(() => {
-    setQuizState((prev) => {
-      let nextStep = prev.step - 1
-      const screens = quizScreensFor(funnelLocale)
-      if (nextStep >= 0 && screens[nextStep]?.type === 'loading') nextStep -= 1
-      return { ...prev, step: Math.max(0, nextStep) }
-    })
-  }, [funnelLocale])
+    goBackInHistory(() =>
+      setQuizState((prev) => {
+        let nextStep = prev.step - 1
+        const screens = quizScreensFor(funnelLocale)
+        if (nextStep >= 0 && screens[nextStep]?.type === 'loading') nextStep -= 1
+        return { ...prev, step: Math.max(0, nextStep) }
+      }),
+    )
+  }, [funnelLocale, goBackInHistory])
 
   const handleIdentitySelect = useCallback(
     (optionId: string) => {
@@ -105,7 +127,8 @@ export default function QuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 't
         answers: { ...prev.answers, identity: optionId },
         step: prev.step + 1,
       }))
-      trackEvent('QuizStarted', { role })
+      // Not re-sent when the identity screen is re-answered after Back (dedupe from quiz state, no storage).
+      if (!('identity' in quizStateRef.current.answers)) trackEvent('QuizStarted', { role })
     },
     [currentScreen],
   )
@@ -117,7 +140,7 @@ export default function QuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 't
         answers: { ...prev.answers, [screenId]: optionId },
         step: prev.step + 1,
       }))
-      trackEvent('QuizStepCompleted', { screenId, optionId })
+      if (!(screenId in quizStateRef.current.answers)) trackEvent('QuizStepCompleted', { screenId, optionId })
     },
     [],
   )
@@ -226,7 +249,7 @@ export default function QuizPage({ checkoutMode = 'trial' }: { checkoutMode?: 't
     return (
       <SalesFunnelLayout
         step={salesStep}
-        onBack={salesStep > 0 ? () => goToSalesStep(salesStep - 1) : undefined}
+        onBack={salesStep > 0 ? () => goBackInHistory(() => goToSalesStep(salesStep - 1)) : undefined}
         contentClassName={salesStep === 0 || salesStep === 4 ? 'p-0' : 'px-4 py-0'}
         footer={
           salesStep === 0 ? (

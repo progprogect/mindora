@@ -6,6 +6,7 @@ import FunnelQuizEngine from '@/funnels/shared/components/FunnelQuizEngine'
 import SalesWordmarkLayout from '@/funnels/shared/components/SalesWordmarkLayout'
 import SpinWheelScreen from '@/funnels/shared/components/SpinWheelScreen'
 import TrialPlanScreen, { type TrialPlanCopy } from '@/funnels/shared/components/TrialPlanScreen'
+import { useQuizHistory } from '@/funnels/shared/lib/useQuizHistory'
 import { createFunnelStorage } from '@/funnels/shared/lib/storage'
 import { getSaScreens } from '@/funnels/success-assessment/data/screens'
 import { saPageTitle } from '@/funnels/success-assessment/data/screenCopy'
@@ -65,6 +66,20 @@ export default function SaQuizPage() {
       navigate(withLocale(locale, `/checkout/setup?trial=1&funnel=${FUNNEL}`))
     }
   }, [navigate])
+
+  // Browser Back = previous screen (same URL, so utm_* stay; answers stay in state).
+  const goBackInHistory = useQuizHistory({
+    pos: { step: quizState.step, sales: salesStep },
+    setPos: (p) => {
+      setQuizState((prev) => ({ ...prev, step: p.step }))
+      setSalesStep(p.sales)
+    },
+    isTransient: (p) => screens[p.step]?.type === 'loading',
+    // After the email nothing before the sales funnel (incl. the name screen) is re-enterable;
+    // on the price screen Back stays put (no return to the wheel).
+    isAllowed: (p, from) =>
+      (!quizState.email || p.step >= screens.length) && !(from.sales === 5 && p.sales < 5),
+  })
 
   const quizFinished = quizState.step >= screens.length
 
@@ -151,7 +166,7 @@ export default function SaQuizPage() {
 
     return (
       <SalesWordmarkLayout
-        onBack={salesStep > 0 ? () => setSalesStep((s) => s - 1) : undefined}
+        onBack={salesStep > 0 ? () => goBackInHistory(() => setSalesStep((s) => s - 1)) : undefined}
         footer={
           <button type="button" onClick={() => setSalesStep((s) => s + 1)} className="sw-cta animate-pulse-cta">
             {footerCta}
@@ -181,6 +196,7 @@ export default function SaQuizPage() {
       headerTotal={17}
       quizState={quizState}
       setQuizState={setQuizState}
+      goBack={goBackInHistory}
       profileSnapshot={{
         score: profile.score,
         scoreLabel: profile.scoreLabel,

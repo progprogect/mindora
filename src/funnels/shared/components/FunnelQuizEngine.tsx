@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { FunnelQuizState, FunnelScreen } from '@/funnels/shared/types'
 import QuizLayout from '@/funnels/shared/components/QuizLayout'
 import SaIdentityScreen from '@/funnels/shared/components/SaIdentityScreen'
@@ -21,6 +21,8 @@ interface FunnelQuizEngineProps {
   headerTotal: number
   quizState: FunnelQuizState
   setQuizState: Dispatch<SetStateAction<FunnelQuizState>>
+  /** History-aware back (from useQuizHistory); falls back to a state update. */
+  goBack?: (fallback: () => void) => void
   profileSnapshot: {
     score: number
     scoreLabel: string
@@ -36,6 +38,7 @@ export default function FunnelQuizEngine({
   headerTotal,
   quizState,
   setQuizState,
+  goBack,
   profileSnapshot,
 }: FunnelQuizEngineProps) {
   const captureLead = useCaptureLead()
@@ -46,15 +49,24 @@ export default function FunnelQuizEngine({
     document.title = pageTitle
   }, [pageTitle])
 
+  // Latest answers for event handlers (analytics dedupe reads them without re-creating callbacks).
+  const answersRef = useRef(quizState.answers)
+  useEffect(() => {
+    answersRef.current = quizState.answers
+  }, [quizState.answers])
+
   const currentScreen = quizState.step < screens.length ? screens[quizState.step] : null
 
   const handleBack = useCallback(() => {
-    setQuizState((prev) => {
-      let nextStep = prev.step - 1
-      if (nextStep >= 0 && screens[nextStep]?.type === 'loading') nextStep -= 1
-      return { ...prev, step: Math.max(0, nextStep) }
-    })
-  }, [screens, setQuizState])
+    const stepBack = () =>
+      setQuizState((prev) => {
+        let nextStep = prev.step - 1
+        if (nextStep >= 0 && screens[nextStep]?.type === 'loading') nextStep -= 1
+        return { ...prev, step: Math.max(0, nextStep) }
+      })
+    if (goBack) goBack(stepBack)
+    else stepBack()
+  }, [screens, setQuizState, goBack])
 
   const handleAdvance = useCallback(() => {
     setQuizState((prev) => ({ ...prev, step: prev.step + 1 }))
@@ -67,14 +79,15 @@ export default function FunnelQuizEngine({
         answers: { ...prev.answers, [screenId]: value },
         step: prev.step + 1,
       }))
-      trackEvent('QuizStepCompleted', { funnel: funnelId, screenId, value })
+      // An already-answered screen (re-answered after Back) sends nothing; dedupe comes from quiz state, not storage.
+      if (!(screenId in answersRef.current)) trackEvent('QuizStepCompleted', { funnel: funnelId, screenId, value })
     },
     [funnelId, setQuizState],
   )
 
   const handleIdentity = useCallback(
     (value: string) => {
-      trackEvent('QuizStarted', { funnel: funnelId, first_answer: value })
+      if (Object.keys(answersRef.current).length === 0) trackEvent('QuizStarted', { funnel: funnelId, first_answer: value })
       handleAnswer(currentScreen?.id ?? 'identity', value)
     },
     [currentScreen?.id, funnelId, handleAnswer],
