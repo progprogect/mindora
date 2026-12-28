@@ -358,10 +358,11 @@ const OFFERS = {
   }
 };
 
-/* свои зачёркнутые цены и тексты планеров воронки, если сервер их передал (`/start`); суммы списания не меняются */
+/* свои цены, зачёркнутые цены и тексты планеров воронки, если сервер их передал (`/start`); сумму списания задаёт сервер */
 const OWN = window.FUNNEL && FUNNEL.upsellCopy;
 if (OWN) {
   for (const k in OWN.was) OFFERS[k].offer.was = OWN.was[k];
+  for (const k in OWN.prices) OFFERS[k].offer.price = OWN.prices[k]; /* только /start */
   const pl = OFFERS.planners;
   pl.offer.h1 = OWN.plannersH1;
   pl.extra = OWN.plannersCompare.reduce((html, [from, to]) => html.replace(from, to), pl.extra);

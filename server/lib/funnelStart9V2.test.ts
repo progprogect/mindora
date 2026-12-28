@@ -66,7 +66,7 @@ describe('/start-9-v2: $9 entry with two upsells', () => {
     {
       const v = 'offer'
       const cents = (p: string, s: 'offer' | 'downsell' = 'offer') => resolveFunnelUpsell(p, s, 'start', v)?.amountCents
-      assert.deepEqual([cents('prompt_library'), cents('planners_bundle'), cents('mindora_coach'), cents('mindora_coach', 'downsell')], [1797, 1195, 3200, 1600])
+      assert.deepEqual([cents('prompt_library'), cents('planners_bundle'), cents('mindora_coach'), cents('mindora_coach', 'downsell')], [2999, 1999, 3200, 1600])
       assert.deepEqual([cents('claude_bundle'), cents('claude_all')], [undefined, undefined])
       assert.deepEqual(stepOrder('start', v), stepOrder('start'))
       assert.equal(flowProgress('start', v).total, 6)
