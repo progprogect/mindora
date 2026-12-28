@@ -296,8 +296,11 @@ const RU = (window.FUNNEL && FUNNEL.locale) === 'ru';
 const t = (en, ru) => RU ? ru : en;
 const NEXT = window.FUNNEL && FUNNEL.nextUrl;
 
-/* на карте не хватило денег на полную цену: дальше не пропускаем, сразу предлагаем тот же товар за полцены (на последней странице цена та же) */
-const noFundsText = alert => ({badge:t('💳 Payment not completed', '💳 Оплата не прошла'), h1:t('Not enough money on your card', 'На карте недостаточно средств'), alert});
+/* карта не прошла: дальше молча не пропускаем, сразу предлагаем тот же товар за полцены (на последней странице цена та же).
+   Многие банки не называют причину: тогда честно пишем, что банк отклонил оплату и что денег могло не хватить. */
+const refusedText = next => poor => ({badge:t('💳 Payment not completed', '💳 Оплата не прошла'),
+  h1:poor ? t('Not enough money on your card', 'На карте недостаточно средств') : t('Your bank declined the payment', 'Банк отклонил оплату'),
+  alert:(poor ? t('You were not charged.', 'Деньги не списаны.') : t('You were not charged. There may not be enough money on your card.', 'Деньги не списаны. Возможно, на карте недостаточно средств.')) + ' ' + next});
 
 const OFFERS = {
   prompts: {
@@ -309,7 +312,7 @@ const OFFERS = {
       sub:t('A ready prompt for every task and a planner to follow it through. One charge to your saved card, no need to enter details again.', 'Готовый промпт под каждую задачу и планер, чтобы довести её до конца. Одно списание с сохранённой карты, данные вводить не нужно.')},
     downsell:{was:'39', price:'19.50', alert:t('The whole bundle: 28,000+ prompts, 7 guides and all 10 planners. Nothing is removed.', 'Весь набор целиком: 28 000+ промптов, 7 гайдов и все 10 планеров. Ничего не убрали.'),
       badge:t('⚡ 50% off', '⚡ Скидка 50%'), h1:t('Take the same bundle for half the price', 'Заберите тот же набор за полцены')},
-    nofunds:noFundsText(t('You were not charged. Take the same bundle for half the price: 28,000+ prompts, 7 guides and all 10 planners.', 'Деньги не списаны. Заберите тот же набор за полцены: 28 000+ промптов, 7 гайдов и все 10 планеров.')),
+    refused:refusedText(t('Take the same bundle for half the price: 28,000+ prompts, 7 guides and all 10 planners.', 'Заберите тот же набор за полцены: 28 000+ промптов, 7 гайдов и все 10 планеров.')),
     rows:[
       ['🔎', t('28,000+ prompt library', 'Библиотека 28 000+ промптов'), t('Searchable online. For Claude, ChatGPT and Gemini. With 7 PDF guides and templates', 'Онлайн, с поиском. Для Claude, ChatGPT и Gemini. С 7 PDF-гайдами и шаблонами'), '39.95'],
       ['📒', t('All 10 Mindora planners', 'Все 10 планеров Mindora'), t('289 pages to print or fill in on screen', '289 страниц: печатайте или заполняйте на экране'), '29.50']],
@@ -358,7 +361,7 @@ const OFFERS = {
     downsell:{was:'39', price:'19.50', alert:'Last chance — the lowest price for the coach.',
       badge:t('⚡ 50% off', '⚡ Скидка 50%'), h1:t('Still want a coach? Get Mindora for half the price', 'Всё ещё хотите коуча? Mindora за полцены'),
       sub:'The same personal AI coach at the lowest price you\'ll see. One charge to your saved card.'},
-    nofunds:noFundsText(t('You were not charged. Take the same AI coach for half the price.', 'Деньги не списаны. Заберите того же AI-коуча за полцены.')),
+    refused:refusedText(t('Take the same AI coach for half the price.', 'Заберите того же AI-коуча за полцены.')),
     gets:[
       ['Personal coaching','Knows your lessons','Mindora remembers what you\'ve learned and what you\'re aiming for, so its advice fits you, not everyone.'],
       ['Action plan after every lesson','Learn → do','Every lesson ends with a short challenge you can finish today. Come back and Mindora helps you improve it.'],
@@ -389,8 +392,8 @@ OFFERS.last = (() => {
         <img src="/funnel-assets/planners-fan.jpg" alt="All 10 Mindora planners"></div>`;
   return {
     step:4, last:true,
-    /* цена здесь уже самая низкая: при нехватке денег окно без новой скидки */
-    nofunds:noFundsText(t('You were not charged. Top up your card and try again, or skip this step.', 'Деньги не списаны. Пополните карту и попробуйте ещё раз или пропустите этот шаг.')),
+    /* цена здесь уже самая низкая: при отказе карты окно без новой скидки */
+    refused:refusedText(t('Top up your card and try again, or skip this step.', 'Пополните карту и попробуйте ещё раз или пропустите этот шаг.')),
     all, bundle:!coach, product:L.product, chargeState:all ? 'offer' : 'downsell', next:NEXT || '/account/verify', name:C.name,
     button:all ? t('Unlock Everything', 'Открыть всё') : coach ? C.button : B.button,
     title:all ? t('Everything together', 'Всё вместе') : t('Your full set', 'Ваш полный комплект'),
@@ -549,12 +552,17 @@ async function funnelCharge(shown, chargeState = shown) {
     if (res.error) throw res.error;
     ({ r, d } = await postCharge({ ...body, payment_intent: d.intent_id }));
   }
-  if (!r.ok || d.success === false) throw new Error(d.message || 'Payment failed');
+  if (!r.ok || d.success === false) throw Object.assign(new Error(d.message || 'Payment failed'), { code: d.code });
   if (d.token) FUNNEL.token = d.token;
   return d;
 }
 /* Stripe отвечает «Your card has insufficient funds.», сервер передаёт эти слова как есть; после 3-D Secure приходит decline_code */
 function noFunds(e){ return !!e && (e.decline_code === 'insufficient_funds' || /insufficient funds/i.test(e.message || '')); }
+/* отказ именно карты, деньги точно не списаны. Сервер отдаёт такие отказы с кодом charge_failed и словами Stripe («Your card was declined.»),
+   неудачное подтверждение в банке (3-D Secure) приходит из Stripe.js. Сбой сети, вторая вкладка и истёкшая ссылка сюда не попадают. */
+function cardRefused(e){
+  return noFunds(e) || !!e && (e.type === 'card_error' || e.code === 'payment_intent_authentication_failure' || (e.code === 'charge_failed' && /\bcard\b/i.test(e.message || '')));
+}
 async function buy(btn){
   /* новые воронки: без отмеченного согласия платёж не отправляем, подсвечиваем рамку и показываем её */
   const agree = document.getElementById('agree');
@@ -570,13 +578,13 @@ async function buy(btn){
     if (!d.offerChanged) remember(); /* offerChanged: одно из двух уже куплено, деньги не списаны, откроется доплата за второе */
     go(d.nextUrl || O.next);
   } catch(e) {
-    if (O.nofunds && !popupShown && noFunds(e)) {
+    if (!popupShown && cardRefused(e)) {
       document.querySelectorAll('[data-buy]').forEach(b => b.disabled = false);
-      showPopup(O.nofunds);
+      showPopup(O.refused(noFunds(e)));
       return;
     }
     if (FUNNEL.preview) remember();
-    /* любой другой отказ карты (и нехватка средств во второй раз, уже из окна): без текста ошибки сразу на следующий шаг, как в OTO.
+    /* сбой не из-за карты или повторный отказ, уже из окна: без текста ошибки сразу на следующий шаг, как в OTO.
        Доступ не выдаётся: сервер записывает покупку только после успешного платежа. */
     go(O.next);
   }
