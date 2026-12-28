@@ -87,7 +87,7 @@ export function ownPriceEnv(plan: FunnelPlan, flow?: string) {
   return null
 }
 
-/** `start` and `claude_cert` share the $69 membership and the upsell amounts of `sub_out_new`. */
+/** `start` and `claude_cert` share the $69 membership and the upsell amounts of `sub_out_new`; `start` overrides two of them, see `START_UPSELL_CENTS`. */
 function usesNewPrices(flow?: string): boolean {
   return flow === NEW_FLOW || isEntryFlow(flow)
 }
@@ -116,6 +116,12 @@ const NEW_FLOW_UPSELL_CENTS: Record<SharedUpsellProduct, { offerCents: number; d
   prompt_library: { offerCents: 1797 },
   planners_bundle: { offerCents: 1195 },
 }
+/** `/start` alone: prompts and planners at their own amounts, the coach as in `sub_out_new`. The upsell page shows these numbers too. */
+const START_UPSELL_CENTS: typeof NEW_FLOW_UPSELL_CENTS = {
+  ...NEW_FLOW_UPSELL_CENTS,
+  prompt_library: { offerCents: 2999 },
+  planners_bundle: { offerCents: 1999 },
+}
 /** `/start-9-v2` (price variant `nine_v2`): its two upsells, both downsells at half price, and both together on the last page. */
 const NINE_V2_UPSELLS: Partial<Record<FunnelUpsellProduct, { offerSlug: string; checkoutName: string; offerCents: number; downsellCents?: number }>> = {
   // One purchase that opens the prompt library and all planners, see `skusForOffer`.
@@ -130,6 +136,11 @@ export const START_MEMBERSHIP_DOWNSELL_CENTS = 3999
 /** What `/start` shows differently on the shared upsell page: display only, the charged amounts are the tables above. */
 export const START_UPSELL_COPY = {
   was: { coach: '59.95', prompts: '39.95', planners: '29.50' },
+  /** Prices that differ from the shared page, taken from the charged amounts so the two cannot drift apart. */
+  prices: {
+    prompts: (START_UPSELL_CENTS.prompt_library.offerCents / 100).toFixed(2),
+    planners: (START_UPSELL_CENTS.planners_bundle.offerCents / 100).toFixed(2),
+  },
   plannersH1: '10 planners are better than two',
   /** [text of the shared page, text for `/start`] */
   plannersCompare: [
@@ -190,7 +201,7 @@ export function resolveFunnelUpsell(
   }
   if (product === 'claude_bundle' || product === 'claude_all') return null
   const def = UPSELL_BY_PRODUCT[product]
-  const amounts = usesNewPrices(flow) ? NEW_FLOW_UPSELL_CENTS[product] : def
+  const amounts = flow === 'start' ? START_UPSELL_CENTS[product] : usesNewPrices(flow) ? NEW_FLOW_UPSELL_CENTS[product] : def
   const cents = state === 'downsell' ? amounts.downsellCents : amounts.offerCents
   if (cents == null) return null
   return {

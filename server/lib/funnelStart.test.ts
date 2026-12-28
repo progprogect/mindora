@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { flowCancelPath, flowFunnelSource, landingCheckoutTarget, landingProduct } from './funnelKits.js'
 import {
+  CLAUDE_CERT_UPSELL_COPY,
   membershipAmountCents,
   normalizeFunnelPlan,
   ownPriceEnv,
   resolveFunnelUpsell,
+  START_UPSELL_COPY,
 } from './funnelOffers.js'
 import { flowLandingPath, flowProgress, isFunnelFlow, stepOrder } from './funnelToken.js'
 
@@ -45,10 +47,19 @@ describe('start: the /start guide funnel', () => {
     assert.equal(normalizeFunnelPlan('monthly_3999'), 'downsell')
     assert.equal(membershipAmountCents('main', 'start'), 6900)
     assert.equal(membershipAmountCents('downsell', 'start'), 3999)
-    assert.equal(resolveFunnelUpsell('prompt_library', 'offer', 'start')?.amountCents, 1797)
-    assert.equal(resolveFunnelUpsell('planners_bundle', 'offer', 'start')?.amountCents, 1195)
+    assert.equal(resolveFunnelUpsell('prompt_library', 'offer', 'start')?.amountCents, 2999)
+    assert.equal(resolveFunnelUpsell('planners_bundle', 'offer', 'start')?.amountCents, 1999)
     assert.equal(resolveFunnelUpsell('mindora_coach', 'offer', 'start')?.amountCents, 3200)
     assert.equal(resolveFunnelUpsell('mindora_coach', 'downsell', 'start')?.amountCents, 1600)
+  })
+
+  it('shows on the page what it charges, and the other funnels keep their prices', () => {
+    assert.deepEqual(START_UPSELL_COPY.prices, { prompts: '29.99', planners: '19.99' })
+    assert.equal('prices' in CLAUDE_CERT_UPSELL_COPY, false)
+    for (const flow of ['sub_out_new', 'claude_cert'] as const) {
+      assert.equal(resolveFunnelUpsell('prompt_library', 'offer', flow)?.amountCents, 1797)
+      assert.equal(resolveFunnelUpsell('planners_bundle', 'offer', flow)?.amountCents, 1195)
+    }
   })
 
   it('leaves the other funnels on their amounts', () => {
