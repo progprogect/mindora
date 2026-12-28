@@ -3,11 +3,14 @@
  * numbers shown around it differ. No variant (`undefined`) is the original $1 funnel and behaves exactly as before.
  *
  * - `offer`: Starter Kit Sub Out at $4.99 (split test), served on `/start-kit-sub-out-offer`.
+ * - `nine_v2`: the Claude guide kit at $9, served on `/start-9-v2`. A copy of `/start` (same flow `start`) with two
+ *   upsells instead of three: the Claude Work Bundle (prompts and planners together) and the coach, each with a
+ *   half-price downsell. Own upsell prices and reporting source.
  *
  * The "real value" total and the savings are marketing numbers typed by hand (they are not the sum of the listed items),
  * so they live here, next to the price, instead of in the page text.
  */
-export const FUNNEL_PRICE_VARIANTS = ['offer'] as const
+export const FUNNEL_PRICE_VARIANTS = ['offer', 'nine_v2'] as const
 export type FunnelPriceVariant = (typeof FUNNEL_PRICE_VARIANTS)[number]
 
 export type KitPricing = {
@@ -42,6 +45,14 @@ const VARIANT_PRICING: Record<FunnelPriceVariant, KitPricing> = {
     oldTotal: '$500',
     savings: '$495.01',
     off: '−99%',
+  },
+  nine_v2: {
+    cents: 900,
+    display: '$9',
+    value: 9,
+    oldTotal: '$389',
+    savings: '$380',
+    off: '−98%',
   },
 }
 

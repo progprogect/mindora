@@ -118,6 +118,10 @@ export function skusForOffer(offerSlug: string): string[] {
     return ['planner-bundle', ...PLANNER_IDS.map((id) => `planner-${id}`)]
   }
   if (offerSlug === 'ultimate-prompt-library-oto') return ['ultimate-prompt-library']
+  // `/start-9-v2`: the prompt library and all planners in one purchase (sold in the funnel only).
+  if (offerSlug === 'claude-work-bundle') return ['ultimate-prompt-library', ...skusForOffer('planner-bundle')]
+  // Its last page: the same bundle and the AI coach together.
+  if (offerSlug === 'claude-work-bundle-coach') return [...skusForOffer('claude-work-bundle'), COACH_SKU]
   if (isCoachOffer(offerSlug)) return [...COACH_SKUS]
   if (offerSlug.startsWith('kit-')) {
     const kit = offerSlug.slice('kit-'.length)

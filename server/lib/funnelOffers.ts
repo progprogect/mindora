@@ -1,11 +1,12 @@
 import { loadEnv } from '../env.js'
 import { isEntryFlow } from './funnelToken.js'
+import type { FunnelPriceVariant } from './funnelVariant.js'
 import { isPlaceholderPrice } from './stripe.js'
 
 /** Membership plan — HTML (`monthly_*`) and plan-doc (`main` | `downsell`) both accepted. */
 export type FunnelPlan = 'main' | 'downsell'
 
-export type FunnelUpsellProduct = 'mindora_coach' | 'prompt_library' | 'planners_bundle'
+export type FunnelUpsellProduct = 'mindora_coach' | 'prompt_library' | 'planners_bundle' | 'claude_bundle' | 'claude_all'
 
 export type FunnelUpsellOffer = {
   product: FunnelUpsellProduct
@@ -24,8 +25,11 @@ const PLAN_ALIASES: Record<string, FunnelPlan> = {
   monthly_3999: 'downsell',
 }
 
+/** Sold in every funnel; the bundle is sold in `/start-9-v2` alone. */
+type SharedUpsellProduct = Exclude<FunnelUpsellProduct, 'claude_bundle' | 'claude_all'>
+
 const UPSELL_BY_PRODUCT: Record<
-  FunnelUpsellProduct,
+  SharedUpsellProduct,
   { offerSlug: string; checkoutName: string; offerCents: number; downsellCents?: number }
 > = {
   mindora_coach: {
@@ -51,7 +55,7 @@ export function normalizeFunnelPlan(raw: string): FunnelPlan | null {
 }
 
 export function isFunnelUpsellProduct(value: string): value is FunnelUpsellProduct {
-  return value in UPSELL_BY_PRODUCT
+  return value in UPSELL_BY_PRODUCT || value === 'claude_bundle' || value === 'claude_all'
 }
 
 export function resolveMembershipPriceId(plan: FunnelPlan, flow?: string): string | null {
@@ -88,14 +92,37 @@ function usesNewPrices(flow?: string): boolean {
   return flow === NEW_FLOW || isEntryFlow(flow)
 }
 
+/**
+ * Last page of `/start-9-v2`: both together when the buyer has neither, otherwise the missing one at half price.
+ * With both owned there is nothing to sell; the page then only shows what was bought.
+ */
+export function nineV2LastOffer(owned: { bundle: boolean; coach: boolean }) {
+  const [product, state] =
+    owned.bundle === owned.coach
+      ? (['claude_all', 'offer'] as const)
+      : owned.bundle
+        ? (['mindora_coach', 'downsell'] as const)
+        : (['claude_bundle', 'downsell'] as const)
+  const offer = resolveFunnelUpsell(product, state, 'start', 'nine_v2')!
+  return { product, price: (offer.amountCents / 100).toFixed(2).replace(/\.00$/, '') }
+}
+
 export type FunnelUpsellState = 'offer' | 'downsell'
 
 /** Own prices of the `sub_out_new` funnel (full copy of Sub Out): $69 membership, new upsell amounts. */
 const NEW_FLOW = 'sub_out_new'
-const NEW_FLOW_UPSELL_CENTS: Record<FunnelUpsellProduct, { offerCents: number; downsellCents?: number }> = {
+const NEW_FLOW_UPSELL_CENTS: Record<SharedUpsellProduct, { offerCents: number; downsellCents?: number }> = {
   mindora_coach: { offerCents: 3200, downsellCents: 1600 },
   prompt_library: { offerCents: 1797 },
   planners_bundle: { offerCents: 1195 },
+}
+/** `/start-9-v2` (price variant `nine_v2`): its two upsells, both downsells at half price, and both together on the last page. */
+const NINE_V2_UPSELLS: Partial<Record<FunnelUpsellProduct, { offerSlug: string; checkoutName: string; offerCents: number; downsellCents?: number }>> = {
+  // One purchase that opens the prompt library and all planners, see `skusForOffer`.
+  claude_bundle: { offerSlug: 'claude-work-bundle', checkoutName: 'Claude Work Bundle', offerCents: 3900, downsellCents: 1950 },
+  mindora_coach: { ...UPSELL_BY_PRODUCT.mindora_coach, offerCents: 3900, downsellCents: 1950 },
+  // Last page, only for a buyer who has neither of the two.
+  claude_all: { offerSlug: 'claude-work-bundle-coach', checkoutName: 'Claude Work Bundle + AI Coach', offerCents: 2900 },
 }
 export const NEW_FLOW_MEMBERSHIP_MAIN_CENTS = 6900
 export const START_MEMBERSHIP_DOWNSELL_CENTS = 3999
@@ -139,15 +166,29 @@ export const CLAUDE_CERT_UPSELL_COPY = {
 }
 
 /**
- * The amount always comes from this table, never from the request. Only the coach has a downsell;
- * a `downsell` request for any other product is rejected.
+ * The amount always comes from these tables, never from the request. Only the coach has a downsell (in `/start-9-v2` the bundle
+ * too); a `downsell` request for any other product is rejected.
  */
 export function resolveFunnelUpsell(
   product: string,
   state: FunnelUpsellState,
   flow?: string,
+  priceVariant?: FunnelPriceVariant,
 ): FunnelUpsellOffer | null {
   if (!isFunnelUpsellProduct(product)) return null
+  if (priceVariant === 'nine_v2') {
+    const own = NINE_V2_UPSELLS[product]
+    const amountCents = state === 'downsell' ? own?.downsellCents : own?.offerCents
+    if (!own || amountCents == null) return null
+    return {
+      product,
+      state,
+      offerSlug: own.offerSlug,
+      amountCents,
+      checkoutName: own.checkoutName,
+    }
+  }
+  if (product === 'claude_bundle' || product === 'claude_all') return null
   const def = UPSELL_BY_PRODUCT[product]
   const amounts = usesNewPrices(flow) ? NEW_FLOW_UPSELL_CENTS[product] : def
   const cents = state === 'downsell' ? amounts.downsellCents : amounts.offerCents
