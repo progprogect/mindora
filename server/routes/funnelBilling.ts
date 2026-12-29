@@ -161,11 +161,9 @@ function nextStepAfterMembership(): FunnelStep {
   return 'upsell_prompts'
 }
 
-function nextStepAfterUpsell(product: string, flow?: FunnelSession['flow'], priceVariant?: FunnelSession['priceVariant']): FunnelStep {
+function nextStepAfterUpsell(product: string, flow?: FunnelSession['flow']): FunnelStep {
   if (product === 'prompt_library') return 'upsell_planners'
-  if (product === 'planners_bundle' || product === 'claude_bundle') return 'upsell_coach'
-  // `/start-9-v2`: the last page offers what is still missing and sends on a buyer who has both.
-  if (product === 'mindora_coach' && priceVariant === 'nine_v2') return 'upsell_last'
+  if (product === 'planners_bundle') return 'upsell_coach'
   // "Account last" flows activate the account after the last upsell.
   return flow ? 'verify' : 'onboard'
 }
@@ -294,7 +292,6 @@ async function countFailedChargeAttempts(
   customerId: string,
   sid: string,
   offer: FunnelUpsellOffer,
-  oneKey: boolean,
 ): Promise<number> {
   const recent = await stripe.paymentIntents.list({ customer: customerId, limit: 30 })
   return recent.data.filter((pi) => {
@@ -302,7 +299,7 @@ async function countFailedChargeAttempts(
     return (
       m.funnel_sid === sid &&
       m.funnel_product === offer.product &&
-      (oneKey || m.funnel_state === offer.state) &&
+      m.funnel_state === offer.state &&
       (pi.status === 'requires_payment_method' || pi.status === 'canceled')
     )
   }).length
@@ -469,12 +466,8 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
     return c.json({ success: false, message: 'Invalid payload', code: 'invalid_payload' }, 400)
   }
 
-  // Unknown product / downsell without a downsell: refused before anything else. The same set of offers in every flow,
-  // except the bundles of `/start-9-v2`: which session may buy it is checked below.
-  if (
-    !resolveFunnelUpsell(parsed.data.product, parsed.data.state) &&
-    !resolveFunnelUpsell(parsed.data.product, parsed.data.state, 'start', 'nine_v2')
-  ) {
+  // Unknown product / downsell without a downsell: refused before anything else (the same set of offers in every flow).
+  if (!resolveFunnelUpsell(parsed.data.product, parsed.data.state)) {
     return c.json({ success: false, message: 'Unknown offer or price', code: 'unknown_offer' }, 400)
   }
 
@@ -487,21 +480,15 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
     return c.json({ success: false, message: resolved.message, code: resolved.code }, resolved.status)
   }
   const { ctx } = resolved
-  // The amount depends on the funnel flow of the session (the `sub_out_new` copy and `/start-9-v2` have their own upsell prices).
-  const offer = resolveFunnelUpsell(parsed.data.product, parsed.data.state, ctx.session.flow, ctx.session.priceVariant)
+  // The amount depends on the funnel flow of the session (the `sub_out_new` copy has its own upsell prices).
+  const offer = resolveFunnelUpsell(parsed.data.product, parsed.data.state, ctx.session.flow)
   if (!offer) {
     return c.json({ success: false, message: 'Unknown offer or price', code: 'unknown_offer' }, 400)
   }
-  const next = nextStepAfterUpsell(offer.product, ctx.session.flow, ctx.session.priceVariant)
+  const next = nextStepAfterUpsell(offer.product, ctx.session.flow)
 
   if (await ownsOffer(ctx.userId, offer.offerSlug)) {
     return c.json(advanceResponse(c, ctx.session, next, { alreadyPurchased: true }))
-  }
-  // A page opened before one of the two was bought: never charge for both, reload it with the remaining one.
-  // A payment that comes back from 3-D Secure is already made and is recorded below.
-  if (offer.product === 'claude_all' && !parsed.data.payment_intent) {
-    const has = await Promise.all(['claude-work-bundle', 'mindora-ai-coach'].map((slug) => ownsOffer(ctx.userId, slug)))
-    if (has.includes(true)) return c.json(advanceResponse(c, ctx.session, 'upsell_last', { offerChanged: true }))
   }
 
   // Account-last funnels show a consent checkbox next to the upsell button: keep what the visitor accepted, once per
@@ -532,13 +519,10 @@ funnelBillingRoutes.post('/funnel/charge', async (c) => {
   }
 
   const stripe = getStripe()
-  // `/start-9-v2`: the full and the half price share one key, so two tabs cannot pay both for the same product. Stripe
-  // refuses the second request (same key, other amount) and that tab simply moves on.
-  const oneKey = ctx.session.priceVariant === 'nine_v2'
   const failedAttempts = parsed.data.payment_intent
     ? 0
-    : await countFailedChargeAttempts(stripe, ctx.customerId, ctx.session.sid, offer, oneKey)
-  const idempotencyKey = funnelChargeIdempotencyKey(ctx.session.sid, offer.product, oneKey ? 'offer' : offer.state, failedAttempts)
+    : await countFailedChargeAttempts(stripe, ctx.customerId, ctx.session.sid, offer)
+  const idempotencyKey = funnelChargeIdempotencyKey(ctx.session.sid, offer.product, offer.state, failedAttempts)
 
   try {
     let pi: Stripe.PaymentIntent
