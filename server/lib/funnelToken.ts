@@ -21,6 +21,8 @@ export type KitCheckoutKey = FunnelKit
  * - sub_out: $1 payment, Mindora Academy page, 3 upsells, account activation.
  * - sub_in:  one subscription Checkout ($1 kit + Academy trial), 3 upsells, account activation.
  * - start:   `/start` (kit `guide`, not Starter Kit): $4.99 payment, then the same steps as sub_out.
+ *            `/start-9-v2` is the same flow with the price variant `nine_v2` ($9). It sells the bundle on the
+ *            `upsell_prompts` step, has no planners step and ends with one more offer, see `NINE_V2_STEPS`.
  * - claude_cert: `/quiz/claude-ai-certification-long` (kit `claudecert`): $4.99 payment, then the same steps as start.
  */
 export const FUNNEL_FLOWS = ['sub_out', 'sub_in', 'sub_out_new', 'start', 'claude_cert'] as const
@@ -38,7 +40,8 @@ export const FUNNEL_STEPS = [
   'onboard',
   'done',
 ] as const
-export type FunnelStep = (typeof FUNNEL_STEPS)[number]
+/** `upsell_last` exists only in `/start-9-v2`. */
+export type FunnelStep = (typeof FUNNEL_STEPS)[number] | 'upsell_last'
 
 const FLOW_STEPS: Record<FunnelFlow, readonly FunnelStep[]> = {
   sub_out: ['membership', 'upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
@@ -49,6 +52,9 @@ const FLOW_STEPS: Record<FunnelFlow, readonly FunnelStep[]> = {
   sub_in: ['upsell_prompts', 'upsell_planners', 'upsell_coach', 'verify', 'onboard', 'done'],
 }
 
+/** `/start-9-v2`: two upsells, then `upsell_last` offers whatever is not bought yet; skipped when nothing is left. */
+const NINE_V2_STEPS: readonly FunnelStep[] = ['membership', 'upsell_prompts', 'upsell_coach', 'upsell_last', 'verify', 'onboard', 'done']
+
 /**
  * The $4.99 entry funnels with their own product (`/start` and the Claude quiz): magic-link emails, owned upsells are
  * skipped, another email confirmed on verify moves the purchase, and the daily time of onboarding is saved.
@@ -58,7 +64,8 @@ export function isEntryFlow(flow: unknown): flow is 'start' | 'claude_cert' {
 }
 
 /** Step order for a flow; funnels without a flow keep the original `FUNNEL_STEPS` order. */
-export function stepOrder(flow?: FunnelFlow): readonly FunnelStep[] {
+export function stepOrder(flow?: FunnelFlow, priceVariant?: FunnelPriceVariant): readonly FunnelStep[] {
+  if (flow === 'start' && priceVariant === 'nine_v2') return NINE_V2_STEPS
   return flow ? FLOW_STEPS[flow] : FUNNEL_STEPS
 }
 
@@ -106,11 +113,11 @@ export function isFunnelFlow(value: unknown): value is FunnelFlow {
 }
 
 export function isFunnelStep(value: unknown): value is FunnelStep {
-  return typeof value === 'string' && (FUNNEL_STEPS as readonly string[]).includes(value)
+  return value === 'upsell_last' || (typeof value === 'string' && (FUNNEL_STEPS as readonly string[]).includes(value))
 }
 
-export function stepIndex(step: FunnelStep, flow?: FunnelFlow): number {
-  return stepOrder(flow).indexOf(step)
+export function stepIndex(step: FunnelStep, flow?: FunnelFlow, priceVariant?: FunnelPriceVariant): number {
+  return stepOrder(flow, priceVariant).indexOf(step)
 }
 
 export function createFunnelSession(
@@ -176,7 +183,8 @@ export function verifyFunnelToken(token: string | undefined | null): FunnelSessi
   if (!isFunnelStep(row.step)) return null
   if (typeof row.exp !== 'number' || row.exp <= Date.now()) return null
   const flow = isFunnelFlow(row.flow) ? row.flow : undefined
-  if (flow && !stepOrder(flow).includes(row.step)) return null
+  const priceVariant = flow && isFunnelPriceVariant(row.priceVariant) ? row.priceVariant : undefined
+  if (!stepOrder(flow, priceVariant).includes(row.step)) return null
   const session: FunnelSession = {
     v: 1,
     sid: row.sid,
@@ -190,15 +198,15 @@ export function verifyFunnelToken(token: string | undefined | null): FunnelSessi
   if (typeof row.quizSessionId === 'string') session.quizSessionId = row.quizSessionId
   if (row.lang === 'en' || row.lang === 'ru') session.lang = row.lang
   if (flow) session.flow = flow
-  if (flow && isFunnelPriceVariant(row.priceVariant)) session.priceVariant = row.priceVariant
+  if (priceVariant) session.priceVariant = priceVariant
   if (row.recovery === true) session.recovery = true
   return session
 }
 
 /** Move session forward; never moves backward. Extends TTL. */
 export function advanceFunnelSession(session: FunnelSession, next: FunnelStep): FunnelSession {
-  const current = stepIndex(session.step, session.flow)
-  const target = stepIndex(next, session.flow)
+  const current = stepIndex(session.step, session.flow, session.priceVariant)
+  const target = stepIndex(next, session.flow, session.priceVariant)
   // A recovery link is single-purpose: once the visitor is verified it becomes a normal 2-hour session.
   const { recovery: _recovery, ...rest } = session
   return {
@@ -220,6 +228,8 @@ function bareUrlForFunnelStep(step: FunnelStep, kit: FunnelKit): string {
       return '/account/upsell?step=prompts'
     case 'upsell_planners':
       return '/account/upsell?step=planners'
+    case 'upsell_last':
+      return '/account/upsell?step=last'
     case 'onboard':
       return '/account/onboard'
     case 'done':
@@ -241,6 +251,7 @@ export function stepFromUpsellQuery(step: string | undefined): FunnelStep | null
   if (step === 'coach') return 'upsell_coach'
   if (step === 'prompts') return 'upsell_prompts'
   if (step === 'planners') return 'upsell_planners'
+  if (step === 'last') return 'upsell_last'
   return null
 }
 
@@ -249,8 +260,9 @@ export function nextUrlAfter(
   kit: FunnelKit,
   locale: AppLocale = DEFAULT_LOCALE,
   flow?: FunnelFlow,
+  priceVariant?: FunnelPriceVariant,
 ): string {
-  const order = stepOrder(flow)
+  const order = stepOrder(flow, priceVariant)
   const i = Math.max(order.indexOf(step), 0)
   const next = order[Math.min(i + 1, order.length - 1)]!
   return urlForFunnelStep(next, kit, locale)
@@ -258,14 +270,14 @@ export function nextUrlAfter(
 
 /** Landing page of a flow (where an expired funnel session is sent back to). */
 export function flowLandingPath(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): string {
-  if (flow === 'start') return '/start'
+  if (flow === 'start') return priceVariant === 'nine_v2' ? '/start-9-v2' : '/start'
   if (flow === 'claude_cert') return '/quiz/claude-ai-certification-long'
   if (flow === 'sub_out_new') return priceVariant ? `/start-kit-sub-out${variantSuffix(priceVariant)}` : '/start-kit-sub-out-new-offer'
   return `${flow === 'sub_in' ? '/start-kit-sub-in' : '/start-kit-sub-out'}${variantSuffix(priceVariant)}`
 }
 
 /** Step number shown in the funnel header (checkout is step 1) and the total, per flow. */
-export function flowProgress(flow: FunnelFlow): { total: number; accountStep: number } {
-  const total = flow === 'sub_in' ? 5 : 6
+export function flowProgress(flow: FunnelFlow, priceVariant?: FunnelPriceVariant): { total: number; accountStep: number } {
+  const total = flow === 'sub_in' || priceVariant === 'nine_v2' ? 5 : 6
   return { total, accountStep: total }
 }
