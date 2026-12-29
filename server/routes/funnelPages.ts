@@ -107,21 +107,12 @@ export function clearFunnelCookie(c: Context) {
 const sessionPatches = new WeakMap<Request, Partial<FunnelSession>>()
 
 /**
- * `/start-9-v2` only: once the buyer has left the membership page, accepted or skipped, it does not
- * open again. The upsells stay reachable until the account is set up: a skipped one can still be bought, a bought one
+ * `/start-9-v2` only: the upsells stay reachable until the account is set up: a skipped one can still be bought, a bought one
  * only shows what was bought. It has two upsells, the bundle on the `prompts` step and the coach, then the `last` page.
  * Every other funnel keeps its behaviour.
  */
 function isStartNine(session: FunnelSession | null | undefined): session is FunnelSession {
   return session?.flow === 'start' && session.priceVariant === 'nine_v2'
-}
-
-/** The address after payment keeps its first token (step `membership`); the cookie knows that the buyer has moved on. */
-function isStaleMembershipToken(fromQuery: string | undefined, fromCookie: string | undefined): boolean {
-  const asked = verifyFunnelToken(fromQuery)
-  if (!isStartNine(asked) || asked.step !== 'membership') return false
-  const known = verifyFunnelToken(fromCookie)
-  return known?.sid === asked.sid && known.step !== 'membership'
 }
 
 /** Is this an upsell the $9 buyer has already passed and may look at again? The session keeps its later step. */
@@ -135,9 +126,8 @@ function isPassedUpsell(session: FunnelSession, requested: FunnelStep): boolean 
 const RELOAD_FROM_CACHE = "<script>addEventListener('pageshow',function(e){if(e.persisted)location.reload()});</script>"
 
 function readSession(c: Context): { session: FunnelSession; token: string } | null {
+  const fromQuery = c.req.query('token')
   const fromCookie = getCookie(c, FUNNEL_COOKIE)
-  const queryToken = c.req.query('token')
-  const fromQuery = isStaleMembershipToken(queryToken, fromCookie) ? undefined : queryToken
   const raw = fromQuery || fromCookie
   const verified = verifyFunnelToken(raw)
   if (!verified || !raw) return null
@@ -341,13 +331,9 @@ function serveAccountPage(
   const found = readSession(c)
   if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c) ?? hintedFlow(c), undefined, getCookie(c, CENT_ENTRY_COOKIE) === '1')), 302)
 
-  let session = syncSessionLang(c, found.session)
+  const session = syncSessionLang(c, found.session)
   const blocked = guardStep(c, session, requested)
   if (blocked) return blocked
-  const startNine = isStartNine(session)
-  if (startNine && session.step === 'membership' && requested !== 'membership') {
-    session = advanceFunnelSession(session, 'upsell_prompts')
-  }
 
   // Refresh cookie when token arrived via query (Stripe success_url).
   const token = signFunnelToken(session)
@@ -355,7 +341,7 @@ function serveAccountPage(
 
   const payload = funnelPayload(c, session, token, extras(session))
   let html = injectFunnel(loadFlowPage(pageFile, session.flow, session.priceVariant), payload)
-  if (startNine && requested !== 'verify') html = html.replace('<head>', `<head>\n${RELOAD_FROM_CACHE}`)
+  if (isStartNine(session) && requested.startsWith('upsell_')) html = html.replace('<head>', `<head>\n${RELOAD_FROM_CACHE}`)
   return htmlResponse(c, html)
 }
 

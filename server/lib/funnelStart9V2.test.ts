@@ -107,7 +107,7 @@ describe('/start-9-v2: $9 entry with two upsells', () => {
   })
 })
 
-describe('/start-9-v2: no way back to the membership page', { skip: !process.env.DATABASE_URL }, () => {
+describe('/start-9-v2 and /start: the buyer can go back to the membership page', { skip: !process.env.DATABASE_URL }, () => {
   const mint = (step: FunnelStep, priceVariant: 'nine_v2' | 'offer' = 'nine_v2') =>
     signFunnelToken(createFunnelSession({ kit: 'guide', flow: 'start', priceVariant, step, sid: `back-${priceVariant}` }))
   const open = async (path: string, cookie?: string) => {
@@ -116,42 +116,18 @@ describe('/start-9-v2: no way back to the membership page', { skip: !process.env
     return { status: res.status, location: res.headers.get('location') ?? '', cookie: set ? decodeURIComponent(set) : undefined, html: await res.text() }
   }
 
-  it('skipped membership: closed by the next page, with the first address too; upsells stay open', async () => {
-    const first = `/account/membership?price=9&token=${encodeURIComponent(mint('membership'))}`
-    const membership = await open(first)
-    assert.equal(membership.status, 200)
-    assert.equal((await open(first, membership.cookie)).status, 200, 'a refresh before the choice still works')
-
-    const prompts = await open('/account/upsell?step=prompts', membership.cookie)
-    assert.equal(prompts.status, 200)
-    for (const path of [first, '/account/membership']) {
-      const back = await open(path, prompts.cookie)
-      assert.equal(back.status, 302)
-      assert.match(back.location, /\/account\/upsell\?step=prompts$/)
-    }
-    const coach = await open('/account/upsell?step=coach', prompts.cookie)
-    assert.equal((await open('/account/upsell?step=prompts', coach.cookie)).status, 200)
-    assert.equal((await open(first, coach.cookie)).status, 302)
-  })
-
-  it('accepted membership: the first address leads to the current step', async () => {
-    const back = await open(`/account/membership?token=${encodeURIComponent(mint('membership'))}`, mint('upsell_coach'))
-    assert.equal(back.status, 302)
-    assert.match(back.location, /step=coach$/)
-  })
-
-  it('a cookie of another purchase does not close a new one', async () => {
-    const other = signFunnelToken(createFunnelSession({ kit: 'guide', flow: 'start', priceVariant: 'nine_v2', step: 'verify', sid: 'old' }))
-    assert.equal((await open(`/account/membership?token=${encodeURIComponent(mint('membership'))}`, other)).status, 200)
-  })
-
-  it('/start keeps its behaviour: the first address opens the membership again', async () => {
-    const first = `/account/membership?token=${encodeURIComponent(mint('membership', 'offer'))}`
-    const prompts = await open('/account/upsell?step=prompts', (await open(first)).cookie)
-    const back = await open(first, prompts.cookie)
-    assert.equal(back.status, 200)
-    assert.equal(back.html.includes('e.persisted)location.reload()'), false)
-  })
+  for (const variant of ['nine_v2', 'offer'] as const) {
+    it(`${variant}: the first address opens the membership again, skipped or accepted; upsells stay open`, async () => {
+      const first = `/account/membership?token=${encodeURIComponent(mint('membership', variant))}`
+      const prompts = await open('/account/upsell?step=prompts', (await open(first)).cookie)
+      assert.equal(prompts.status, 200)
+      const back = await open(first, prompts.cookie)
+      assert.equal(back.status, 200)
+      assert.equal(back.html.includes('e.persisted)location.reload()'), false)
+      assert.equal((await open('/account/upsell?step=prompts', back.cookie)).status, 200)
+      assert.equal((await open(first, mint('upsell_coach', variant))).status, 200)
+    })
+  }
 })
 
 /** Needs a throwaway Postgres, see funnelFlowWebhook.test.ts. */
