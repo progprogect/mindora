@@ -14,7 +14,7 @@ import { fulfillCentPaymentIntent, fulfillKitCheckoutSession } from './stripeWeb
 import { CENT_QUIZ_PATH, isCentPaymentIntent, isPaymentIntentId } from '../lib/centPayment.js'
 import { withLocalePrefix, type AppLocale } from '../lib/localePath.js'
 import { isFunnelPriceVariant, kitPricing, pricePayload, type FunnelPriceVariant } from '../lib/funnelVariant.js'
-import { type FunnelUpsellProduct, nineV2LastOffer, resolveFunnelUpsell, START_UPSELL_COPY, CLAUDE_CERT_UPSELL_COPY } from '../lib/funnelOffers.js'
+import { type FunnelUpsellProduct, resolveFunnelUpsell, START_UPSELL_COPY, CLAUDE_CERT_UPSELL_COPY } from '../lib/funnelOffers.js'
 import { ownsOffer } from 'successwise-app/purchases'
 import { cancelActivationEmails, cancelFirstActivationEmail } from '../lib/funnelActivation.js'
 import { claimMagicLogin, verifyMagicToken } from '../lib/funnelMagic.js'
@@ -106,38 +106,9 @@ export function clearFunnelCookie(c: Context) {
  */
 const sessionPatches = new WeakMap<Request, Partial<FunnelSession>>()
 
-/**
- * `/start-9-v2` only: once the buyer has left the membership page, accepted or skipped, it does not
- * open again. The upsells stay reachable until the account is set up: a skipped one can still be bought, a bought one
- * only shows what was bought. It has two upsells, the bundle on the `prompts` step and the coach, then the `last` page.
- * Every other funnel keeps its behaviour.
- */
-function isStartNine(session: FunnelSession | null | undefined): session is FunnelSession {
-  return session?.flow === 'start' && session.priceVariant === 'nine_v2'
-}
-
-/** The address after payment keeps its first token (step `membership`); the cookie knows that the buyer has moved on. */
-function isStaleMembershipToken(fromQuery: string | undefined, fromCookie: string | undefined): boolean {
-  const asked = verifyFunnelToken(fromQuery)
-  if (!isStartNine(asked) || asked.step !== 'membership') return false
-  const known = verifyFunnelToken(fromCookie)
-  return known?.sid === asked.sid && known.step !== 'membership'
-}
-
-/** Is this an upsell the $9 buyer has already passed and may look at again? The session keeps its later step. */
-function isPassedUpsell(session: FunnelSession, requested: FunnelStep): boolean {
-  if (!isStartNine(session) || session.recovery || !requested.startsWith('upsell_')) return false
-  if (session.step !== 'verify' && !session.step.startsWith('upsell_')) return false
-  return stepIndex(requested, session.flow, session.priceVariant) < stepIndex(session.step, session.flow, session.priceVariant)
-}
-
-/** Back button from the browser's page cache: ask the server again instead of showing the page as it was before the choice. */
-const RELOAD_FROM_CACHE = "<script>addEventListener('pageshow',function(e){if(e.persisted)location.reload()});</script>"
-
 function readSession(c: Context): { session: FunnelSession; token: string } | null {
+  const fromQuery = c.req.query('token')
   const fromCookie = getCookie(c, FUNNEL_COOKIE)
-  const queryToken = c.req.query('token')
-  const fromQuery = isStaleMembershipToken(queryToken, fromCookie) ? undefined : queryToken
   const raw = fromQuery || fromCookie
   const verified = verifyFunnelToken(raw)
   if (!verified || !raw) return null
@@ -231,7 +202,7 @@ function funnelPayload(
     kit: session.kit,
     locale,
     preview: false,
-    nextUrl: nextUrlAfter(session.step === 'done' ? 'onboard' : session.step, session.kit, locale, session.flow, session.priceVariant),
+    nextUrl: nextUrlAfter(session.step === 'done' ? 'onboard' : session.step, session.kit, locale, session.flow),
     day8: day8Iso(),
     dashboardUrl: withLocalePrefix(locale, '/app/dashboard'),
     email: session.email ?? '',
@@ -245,7 +216,7 @@ function funnelPayload(
 /** Header progress for the "account last" funnels: the pages show "Step N of total" from these. */
 function flowPayload(flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant): Record<string, unknown> {
   if (!flow) return {}
-  return { flow, accountLast: true, stepTotal: flowProgress(flow, priceVariant).total, ...pricePayload(priceVariant) }
+  return { flow, accountLast: true, stepTotal: flowProgress(flow).total, ...pricePayload(priceVariant) }
 }
 
 /** Where the signed-in-to-nothing visitor goes when the funnel session is missing or expired. */
@@ -281,28 +252,17 @@ function guardStep(c: Context, session: FunnelSession, requested: FunnelStep): R
   if (session.step === 'done') {
     return c.redirect(withLocalePrefix(funnelLocale(c, session), '/app/dashboard'), 302)
   }
-  const have = stepIndex(session.step, session.flow, session.priceVariant)
-  const want = stepIndex(requested, session.flow, session.priceVariant)
-  if (isPassedUpsell(session, requested)) return null
+  const have = stepIndex(session.step, session.flow)
+  const want = stepIndex(requested, session.flow)
   // A page that is not part of this flow (e.g. /account/membership in Sub In) sends the visitor to their current step.
   if (want < 0 || want < have) return redirectToCurrent(c, session)
   return null
 }
 
-type PageFile = string | ((flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant) => string)
+type PageFile = string | ((flow: FunnelFlow | undefined) => string)
 
-function resolvePageFile(pageFile: PageFile, flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant): string {
-  return typeof pageFile === 'string' ? pageFile : pageFile(flow, priceVariant)
-}
-
-/** `/start-9-v2` has 5 steps; the header of the shared membership page is drawn for 6. */
-function loadFlowPage(pageFile: PageFile, flow: FunnelFlow | undefined, priceVariant?: FunnelPriceVariant): string {
-  const html = loadPage(resolvePageFile(pageFile, flow, priceVariant))
-  if (flow !== 'start' || priceVariant !== 'nine_v2') return html
-  return html
-    .replace('<span class="steplabel">Step 2/6</span>', '<span class="steplabel">Step 2/5</span>')
-    .replace('aria-label="Step 2 of 6"', 'aria-label="Step 2 of 5"')
-    .replace('<li>3</li><li>4</li><li>5</li><li>6</li>', '<li>3</li><li>4</li><li>5</li>')
+function resolvePageFile(pageFile: PageFile, flow: FunnelFlow | undefined): string {
+  return typeof pageFile === 'string' ? pageFile : pageFile(flow)
 }
 
 function serveAccountPage(
@@ -320,8 +280,8 @@ function serveAccountPage(
     const nextFromExtras =
       typeof previewExtras.nextUrl === 'string'
         ? previewExtras.nextUrl
-        : nextUrlAfter(requested, kit, locale, flow, priceVariant)
-    const html = injectFunnel(loadFlowPage(pageFile, flow, priceVariant), {
+        : nextUrlAfter(requested, kit, locale, flow)
+    const html = injectFunnel(loadPage(resolvePageFile(pageFile, flow)), {
       token: 'PREVIEW',
       kit,
       locale,
@@ -341,21 +301,18 @@ function serveAccountPage(
   const found = readSession(c)
   if (!found) return c.redirect(withLocalePrefix(funnelLocale(c), landingFor(requestedFlow(c) ?? hintedFlow(c), undefined, getCookie(c, CENT_ENTRY_COOKIE) === '1')), 302)
 
-  let session = syncSessionLang(c, found.session)
+  const session = syncSessionLang(c, found.session)
   const blocked = guardStep(c, session, requested)
   if (blocked) return blocked
-  const startNine = isStartNine(session)
-  if (startNine && session.step === 'membership' && requested !== 'membership') {
-    session = advanceFunnelSession(session, 'upsell_prompts')
-  }
 
   // Refresh cookie when token arrived via query (Stripe success_url).
   const token = signFunnelToken(session)
   setFunnelCookie(c, token)
 
-  const payload = funnelPayload(c, session, token, extras(session))
-  let html = injectFunnel(loadFlowPage(pageFile, session.flow, session.priceVariant), payload)
-  if (startNine && requested !== 'verify') html = html.replace('<head>', `<head>\n${RELOAD_FROM_CACHE}`)
+  const html = injectFunnel(
+    loadPage(resolvePageFile(pageFile, session.flow)),
+    funnelPayload(c, session, token, extras(session)),
+  )
   return htmlResponse(c, html)
 }
 
@@ -374,7 +331,6 @@ funnelPageRoutes.get('/dev/funnel-enter', (c) => {
       'upsell_coach',
       'upsell_prompts',
       'upsell_planners',
-      'upsell_last',
       'onboard',
       'done',
     ] as const
@@ -403,18 +359,6 @@ funnelPageRoutes.get('/start', (c) => {
     locale,
     preview: false,
     ...pricePayload('offer'),
-  })
-  return htmlResponse(c, html)
-})
-
-/** Copy of `/start` with a $9 entry and two upsells, see the price variant `nine_v2`: own landing and reporting source. */
-funnelPageRoutes.get('/start-9-v2', (c) => {
-  const html = injectFunnel(loadPage('landing-start-9-v2.html'), {
-    kit: 'guide',
-    flow: 'start',
-    locale: getRequestLocale(c),
-    preview: false,
-    ...pricePayload('nine_v2'),
   })
   return htmlResponse(c, html)
 })
@@ -617,32 +561,22 @@ const UPSELL_OF_STEP: Partial<Record<FunnelStep, FunnelUpsellProduct>> = {
   upsell_coach: 'mindora_coach',
 }
 
-const NINE_V2_UPSELL_OF_STEP: typeof UPSELL_OF_STEP = {
-  upsell_prompts: 'claude_bundle',
-  upsell_coach: 'mindora_coach',
-  upsell_last: 'claude_all',
-}
-
-async function ownsUpsell(session: FunnelSession, requested: FunnelStep): Promise<boolean> {
-  const product = (isStartNine(session) ? NINE_V2_UPSELL_OF_STEP : UPSELL_OF_STEP)[requested]
-  const offer = product ? resolveFunnelUpsell(product, 'offer', session.flow, session.priceVariant) : null
-  if (!offer) return false
-  try {
-    const userId = session.userId || (session.email ? await findUserIdByEmail(session.email) : null)
-    return Boolean(userId && (await ownsOffer(userId, offer.offerSlug)))
-  } catch (error) {
-    // The charge endpoint still refuses a second purchase; never block the page on this.
-    console.error('[funnel] upsell ownership check failed', error)
-    return false
-  }
-}
-
 /** `/start` and the Claude quiz: an upsell the account already owns is not shown, the visitor goes straight to the next step. */
 async function skipOwnedUpsell(c: Context, requested: FunnelStep): Promise<Response | null> {
   const session = previewAllowed(c) ? undefined : readSession(c)?.session
   if (!session || !isEntryFlow(session.flow) || session.recovery || guardStep(c, session, requested)) return null
-  if (isPassedUpsell(session, requested) || !(await ownsUpsell(session, requested))) return null
-  const order = stepOrder(session.flow, session.priceVariant)
+  const product = UPSELL_OF_STEP[requested]
+  const offer = product ? resolveFunnelUpsell(product, 'offer', session.flow) : null
+  if (!offer) return null
+  try {
+    const userId = session.userId || (session.email ? await findUserIdByEmail(session.email) : null)
+    if (!userId || !(await ownsOffer(userId, offer.offerSlug))) return null
+  } catch (error) {
+    // The charge endpoint still refuses a second purchase; never block the page on this.
+    console.error('[funnel] upsell ownership check failed', error)
+    return null
+  }
+  const order = stepOrder(session.flow)
   const next = order[order.indexOf(requested) + 1]!
   const { session: moved } = bumpFunnelCookie(c, session, next)
   return c.redirect(urlForFunnelStep(moved.step, moved.kit, funnelLocale(c, session)), 302)
@@ -657,54 +591,23 @@ funnelPageRoutes.get('/account/upsell', async (c) => {
     return c.redirect(withLocalePrefix(funnelLocale(c), '/account/upsell?step=prompts'), 302)
   }
 
-  // `/start-9-v2` has no planners page: they are in the bundle.
-  const previewed = previewAllowed(c)
-    ? { flow: requestedFlow(c), priceVariant: requestedPriceVariant(c) }
-    : readSession(c)?.session
-  const twoUpsells = previewed?.flow === 'start' && previewed.priceVariant === 'nine_v2'
-  if (requested === 'upsell_planners' && twoUpsells) {
-    return c.redirect(withPreviewQuery(c, withLocalePrefix(funnelLocale(c), '/account/upsell?step=coach')), 302)
-  }
-
   const skip = await skipOwnedUpsell(c, requested)
   if (skip) return skip
-  const seen = previewAllowed(c) ? undefined : readSession(c)?.session
-  const upsellOwned = Boolean(seen && isPassedUpsell(seen, requested) && (await ownsUpsell(seen, requested)))
-  // `/start-9-v2` ends with what is not bought yet; every other funnel has no such page.
-  if (requested === 'upsell_last' && !twoUpsells) {
-    return c.redirect(withPreviewQuery(c, withLocalePrefix(funnelLocale(c), '/account/upsell?step=prompts')), 302)
-  }
-  const owned = {
-    bundle: seen && twoUpsells ? await ownsUpsell(seen, 'upsell_prompts') : c.req.query('last') === 'coach',
-    coach: seen && twoUpsells ? await ownsUpsell(seen, 'upsell_coach') : c.req.query('last') === 'bundle',
-  }
 
-  const upsellPage: PageFile = (flow, priceVariant) =>
-    flow === 'start' && priceVariant === 'nine_v2'
-      ? 'upsell-start-9-v2.html'
-      : flow === 'sub_out_new' || isEntryFlow(flow)
-        ? 'upsell-new.html'
-        : 'upsell.html'
-  return serveAccountPage(c, upsellPage, requested, (session) => {
+  return serveAccountPage(c, (flow) => (flow === 'sub_out_new' || isEntryFlow(flow) ? 'upsell-new.html' : 'upsell.html'), requested, (session) => {
     const locale = funnelLocale(c, session)
     const next =
       requested === 'upsell_prompts'
-        ? isStartNine(session)
-          ? '/account/upsell?step=coach'
-          : '/account/upsell?step=planners'
+        ? '/account/upsell?step=planners'
         : requested === 'upsell_planners'
           ? '/account/upsell?step=coach'
-          : isStartNine(session) && requested === 'upsell_coach' && !(owned.bundle && owned.coach)
-            ? '/account/upsell?step=last'
-            : session.flow
-              ? '/account/verify'
-              : '/account/onboard'
+          : session.flow
+            ? '/account/verify'
+            : '/account/onboard'
     return {
       nextUrl: withLocalePrefix(locale, next),
       kit: session.kit,
-      ...(upsellOwned ? { upsellOwned } : {}),
-      ...(requested === 'upsell_last' ? { lastOffer: nineV2LastOffer(owned) } : {}),
-      ...(session.flow === 'start' && !isStartNine(session) ? { upsellCopy: START_UPSELL_COPY } : {}),
+      ...(session.flow === 'start' ? { upsellCopy: START_UPSELL_COPY } : {}),
       ...(session.flow === 'claude_cert' ? { upsellCopy: CLAUDE_CERT_UPSELL_COPY } : {}),
     }
   })
