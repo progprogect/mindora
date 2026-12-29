@@ -391,6 +391,25 @@ describe('/start-9-v2: paying for the upsells', { skip: !enabled }, async () => 
     assert.deepEqual(refunds, [{ payment_intent: `pi_${again}` }])
   })
 
+  it('a refused card buys nothing and answers with what the page needs to say so', async () => {
+    const b = await buyer('refused')
+    const create = stripe.paymentIntents.create
+    try {
+      for (const message of ['Your card has insufficient funds.', 'Your card was declined.']) {
+        stripe.paymentIntents.create = async () => {
+          throw Object.assign(new Error(message), { type: 'StripeCardError', code: 'card_declined' })
+        }
+        for (const product of ['claude_bundle', 'mindora_coach', 'claude_all']) {
+          const { status, body } = await b.charge(product, 'offer')
+          assert.deepEqual([status, body.code, body.message], [400, 'charge_failed', message])
+        }
+      }
+    } finally {
+      stripe.paymentIntents.create = create
+    }
+    assert.deepEqual(await b.skus(), [])
+  })
+
   after(async () => {
     for (const email of emails) await db.delete(users).where(eq(users.email, email))
   })
