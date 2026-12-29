@@ -107,7 +107,8 @@ export function clearFunnelCookie(c: Context) {
 const sessionPatches = new WeakMap<Request, Partial<FunnelSession>>()
 
 /**
- * `/start-9-v2` only: the upsells stay reachable until the account is set up: a skipped one can still be bought, a bought one
+ * `/start-9-v2` only: once the buyer has left the membership page, accepted or skipped, it does not
+ * open again. The upsells stay reachable until the account is set up: a skipped one can still be bought, a bought one
  * only shows what was bought. It has two upsells, the bundle on the `prompts` step and the coach, then the `last` page.
  * Every other funnel keeps its behaviour.
  */
@@ -115,15 +116,10 @@ function isStartNine(session: FunnelSession | null | undefined): session is Funn
   return session?.flow === 'start' && session.priceVariant === 'nine_v2'
 }
 
-/** `/start` and `/start-9-v2`: the membership page closes once the buyer has left it. The Claude quiz shares the page, not this rule. */
-function closesMembership(session: FunnelSession | null | undefined): session is FunnelSession {
-  return session?.flow === 'start'
-}
-
 /** The address after payment keeps its first token (step `membership`); the cookie knows that the buyer has moved on. */
 function isStaleMembershipToken(fromQuery: string | undefined, fromCookie: string | undefined): boolean {
   const asked = verifyFunnelToken(fromQuery)
-  if (!closesMembership(asked) || asked.step !== 'membership') return false
+  if (!isStartNine(asked) || asked.step !== 'membership') return false
   const known = verifyFunnelToken(fromCookie)
   return known?.sid === asked.sid && known.step !== 'membership'
 }
@@ -349,7 +345,7 @@ function serveAccountPage(
   const blocked = guardStep(c, session, requested)
   if (blocked) return blocked
   const startNine = isStartNine(session)
-  if (closesMembership(session) && session.step === 'membership' && requested !== 'membership') {
+  if (startNine && session.step === 'membership' && requested !== 'membership') {
     session = advanceFunnelSession(session, 'upsell_prompts')
   }
 
@@ -359,7 +355,7 @@ function serveAccountPage(
 
   const payload = funnelPayload(c, session, token, extras(session))
   let html = injectFunnel(loadFlowPage(pageFile, session.flow, session.priceVariant), payload)
-  if ((startNine && requested !== 'verify') || (closesMembership(session) && requested === 'membership')) html = html.replace('<head>', `<head>\n${RELOAD_FROM_CACHE}`)
+  if (startNine && requested !== 'verify') html = html.replace('<head>', `<head>\n${RELOAD_FROM_CACHE}`)
   return htmlResponse(c, html)
 }
 
